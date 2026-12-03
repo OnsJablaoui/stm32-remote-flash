@@ -7,7 +7,10 @@ import sqlite3
 import uuid
 
 from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Response, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
+import csv
+import io
+import re
 from pydantic import BaseModel
 
 DATA_DIR = "/data"
@@ -81,9 +84,13 @@ with db() as con:
             username TEXT UNIQUE NOT NULL,
             password TEXT NOT NULL,
             admin INTEGER NOT NULL DEFAULT 0,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            email TEXT
         )"""
     )
+    colonnes_users = [r["name"] for r in con.execute("PRAGMA table_info(users)")]
+    if colonnes_users and "email" not in colonnes_users:
+        con.execute("ALTER TABLE users ADD COLUMN email TEXT")
     con.execute(
         """CREATE TABLE IF NOT EXISTS sessions (
             token TEXT PRIMARY KEY,
@@ -434,6 +441,23 @@ class NouveauCompte(BaseModel):
     username: str
     password: str
     admin: bool = False
+    email: str | None = None
+
+
+class NouvelEmail(BaseModel):
+    email: str | None = None
+
+
+MOTIF_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def verifier_email(email):
+    email = (email or "").strip()
+    if not email:
+        return None
+    if len(email) > 254 or not MOTIF_EMAIL.match(email):
+        raise HTTPException(400, "Adresse e-mail invalide")
+    return email.lower()
 
 
 class NouveauMotDePasse(BaseModel):
@@ -454,7 +478,7 @@ def verifier_mdp(mdp):
 def lister_comptes(u: dict = Depends(administrateur)):
     with db() as con:
         rows = con.execute(
-            "SELECT us.username, us.admin, us.created_at, COUNT(j.id) AS envois "
+            "SELECT us.username, us.email, us.admin, us.created_at, COUNT(j.id) AS envois "
             "FROM users us LEFT JOIN jobs j ON j.user_id = us.id "
             "GROUP BY us.id ORDER BY us.admin DESC, us.username"
         ).fetchall()
@@ -466,14 +490,45 @@ def creer_compte(c: NouveauCompte, u: dict = Depends(administrateur)):
     nom = c.username.strip()
     verifier_nom(nom)
     verifier_mdp(c.password)
+    email = verifier_email(c.email)
     with db() as con:
         if con.execute("SELECT 1 FROM users WHERE username = ?", (nom,)).fetchone():
             raise HTTPException(409, "Cet identifiant existe deja")
         con.execute(
-            "INSERT INTO users (username, password, admin, created_at) VALUES (?, ?, ?, ?)",
-            (nom, hacher(c.password), int(c.admin), now()),
+            "INSERT INTO users (username, password, admin, created_at, email) VALUES (?, ?, ?, ?, ?)",
+            (nom, hacher(c.password), int(c.admin), now(), email),
         )
-    return {"username": nom, "admin": c.admin}
+    return {"username": nom, "admin": c.admin, "email": email}
+
+
+@app.post("/api/comptes/{nom}/email")
+def changer_email(nom: str, e: NouvelEmail, u: dict = Depends(administrateur)):
+    email = verifier_email(e.email)
+    with db() as con:
+        cur = con.execute("UPDATE users SET email = ? WHERE username = ?", (email, nom))
+    if cur.rowcount == 0:
+        raise HTTPException(404, "Compte introuvable")
+    return {"username": nom, "email": email}
+
+
+@app.get("/api/comptes.csv")
+def exporter_comptes(u: dict = Depends(administrateur)):
+    """Liste des comptes pour le professeur. Les mots de passe n'y figurent jamais."""
+    with db() as con:
+        rows = con.execute(
+            "SELECT us.username, us.email, us.admin, us.created_at, COUNT(j.id) AS envois "
+            "FROM users us LEFT JOIN jobs j ON j.user_id = us.id GROUP BY us.id ORDER BY us.username"
+        ).fetchall()
+    flux = io.StringIO()
+    w = csv.writer(flux, delimiter=";")
+    w.writerow(["identifiant", "email", "role", "cree_le", "envois"])
+    for r in rows:
+        w.writerow([r["username"], r["email"] or "", "administrateur" if r["admin"] else "etudiant",
+                    r["created_at"], r["envois"]])
+    return PlainTextResponse(
+        "\ufeff" + flux.getvalue(), media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="comptes.csv"'},
+    )
 
 
 @app.post("/api/comptes/{nom}/mot-de-passe")

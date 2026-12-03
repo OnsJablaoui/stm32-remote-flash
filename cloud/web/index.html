@@ -236,6 +236,14 @@
   .case { display: flex; align-items: center; gap: .5rem; font-size: .92rem; }
   .case input { width: 1.05rem; height: 1.05rem; accent-color: var(--vert-touche); }
   #compte-resultat { margin-top: .9rem; font-size: 1.1rem; }
+  #compte-resultat a { color: var(--led-vert); }
+  .comptes .mail { display: block; font-size: .8rem; color: var(--encre-douce); overflow-wrap: anywhere; }
+  .champ input[type=email] {
+    display: block; width: 100%; margin-top: .3rem; font-family: var(--lcd); font-size: 1.3rem; color: var(--phosphore);
+    background: var(--ecran); border: 0; border-radius: 6px; padding: .45rem .7rem;
+    box-shadow: inset 0 0 0 3px #3A3428, inset 0 4px 10px rgba(0, 0, 0, .6);
+  }
+  a.touche { display: inline-block; text-decoration: none; font-size: .88rem; padding: .45rem .9rem; }
 
   /* ---------- Mode d'emploi et fiche technique : feuilles de papier ---------- */
   .feuille { background: var(--papier); color: var(--encre); border-radius: 4px; padding: 2.2rem 2.4rem; margin-top: 3rem; box-shadow: 0 14px 30px rgba(10, 20, 28, .3); }
@@ -466,13 +474,17 @@
           <h2>Comptes</h2>
           <div class="table-comptes" style="overflow-x:auto">
             <table class="comptes">
-              <thead><tr><th>Identifiant</th><th>Envois</th><th><span class="masque">Actions</span></th></tr></thead>
+              <thead><tr><th>Identifiant et e-mail</th><th>Envois</th><th><span class="masque">Actions</span></th></tr></thead>
               <tbody id="liste-comptes"></tbody>
             </table>
           </div>
+          <p style="margin:0 0 1.1rem"><a class="touche" href="/api/comptes.csv" download>Exporter la liste (CSV)</a></p>
           <form id="form-compte" class="form-compte">
             <label class="champ">Nouvel identifiant
               <input type="text" id="compte-nom" placeholder="etudiant2" minlength="3" maxlength="32" autocomplete="off" required>
+            </label>
+            <label class="champ">Adresse e-mail (facultatif)
+              <input type="email" id="compte-email" placeholder="prenom.nom@eniso.u-sousse.tn" maxlength="254" autocomplete="off">
             </label>
             <div class="ligne-mdp">
               <label class="champ">Mot de passe
@@ -758,9 +770,20 @@ function motDePasseAleatoire() {
   return Array.from(octets, o => lettres[o % lettres.length]).join("");
 }
 
-function afficherResultatCompte(lignes) {
+function afficherResultatCompte(lignes, email, nom, mdp) {
   const zone = document.getElementById("compte-resultat");
   zone.replaceChildren(...lignes.map(l => { const d = document.createElement("div"); d.textContent = l; return d; }));
+  if (email && mdp) {
+    // Prépare un e-mail dans la messagerie de l'administrateur ; rien n'est envoyé automatiquement.
+    const sujet = "Votre accès au labo STM32 à distance";
+    const corps = `Bonjour,\n\nVoici votre accès au labo STM32 à distance :\n${location.origin}\n\nIdentifiant : ${nom}\nMot de passe : ${mdp}\n\nBonne programmation !`;
+    const a = document.createElement("a");
+    a.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
+    a.textContent = `Envoyer ces identifiants à ${email}`;
+    const d = document.createElement("div");
+    d.appendChild(a);
+    zone.appendChild(d);
+  }
   zone.hidden = false;
 }
 
@@ -777,6 +800,10 @@ async function chargerComptes() {
       role.className = "role";
       role.textContent = c.admin ? "(administrateur)" : "(étudiant)";
       nom.appendChild(role);
+      const mail = document.createElement("span");
+      mail.className = "mail";
+      mail.textContent = c.email || "pas d'adresse e-mail";
+      nom.appendChild(mail);
       const envois = document.createElement("td");
       envois.textContent = c.envois;
       const cellule = document.createElement("td");
@@ -787,8 +814,13 @@ async function chargerComptes() {
       reinit.className = "touche petite";
       reinit.textContent = "Mot de passe";
       reinit.setAttribute("aria-label", `Nouveau mot de passe pour ${c.username}`);
-      reinit.onclick = () => reinitialiser(c.username);
-      actions.appendChild(reinit);
+      reinit.onclick = () => reinitialiser(c.username, c.email);
+      const bmail = document.createElement("button");
+      bmail.className = "touche petite";
+      bmail.textContent = "E-mail";
+      bmail.setAttribute("aria-label", `Modifier l'adresse e-mail de ${c.username}`);
+      bmail.onclick = () => modifierEmail(c.username, c.email);
+      actions.append(bmail, reinit);
       if (!c.moi) {
         const suppr = document.createElement("button");
         suppr.className = "touche petite danger";
@@ -803,7 +835,22 @@ async function chargerComptes() {
   } catch {}
 }
 
-async function reinitialiser(nom) {
+async function modifierEmail(nom, actuel) {
+  const message = document.getElementById("compte-message");
+  message.textContent = "";
+  const email = window.prompt(`Adresse e-mail de ${nom} (laisser vide pour l'effacer) :`, actuel || "");
+  if (email === null) return;
+  try {
+    const r = await api(`/comptes/${encodeURIComponent(nom)}/email`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }),
+    });
+    const t = await r.json();
+    if (!r.ok) { message.textContent = t.detail || "Modification refusée."; return; }
+    chargerComptes();
+  } catch { message.textContent = "Le serveur ne répond pas."; }
+}
+
+async function reinitialiser(nom, email) {
   const message = document.getElementById("compte-message");
   message.textContent = "";
   if (!window.confirm(`Donner un nouveau mot de passe à ${nom} ? L'ancien ne marchera plus.`)) return;
@@ -814,7 +861,7 @@ async function reinitialiser(nom) {
     });
     const t = await r.json();
     if (!r.ok) { message.textContent = t.detail || "Modification refusée."; return; }
-    afficherResultatCompte([`Nouveau mot de passe de ${nom} :`, mdp, "Notez-le maintenant : il ne sera plus affiché."]);
+    afficherResultatCompte([`Nouveau mot de passe de ${nom} :`, mdp, "Notez-le maintenant : il ne sera plus affiché."], email, nom, mdp);
   } catch { message.textContent = "Le serveur ne répond pas."; }
 }
 
@@ -987,15 +1034,16 @@ document.getElementById("form-compte").addEventListener("submit", async (e) => {
   const nom = document.getElementById("compte-nom").value.trim();
   const mdp = document.getElementById("compte-mdp").value;
   const admin = document.getElementById("compte-admin").checked;
+  const email = document.getElementById("compte-email").value.trim();
   bouton.disabled = true;
   try {
     const r = await api("/comptes", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username: nom, password: mdp, admin }),
+      body: JSON.stringify({ username: nom, password: mdp, admin, email: email || null }),
     });
     const t = await r.json();
     if (!r.ok) { message.textContent = t.detail || "Création refusée."; return; }
-    afficherResultatCompte([`Compte ${nom} créé${admin ? " (administrateur)" : ""}.`, `Mot de passe : ${mdp}`, "Transmettez-le à l'étudiant : il ne sera plus affiché."]);
+    afficherResultatCompte([`Compte ${nom} créé${admin ? " (administrateur)" : ""}.`, `Mot de passe : ${mdp}`, "Transmettez-le à l'étudiant : il ne sera plus affiché."], t.email, nom, mdp);
     e.target.reset();
     chargerComptes();
   } catch {
