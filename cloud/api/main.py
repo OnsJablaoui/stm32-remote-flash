@@ -426,3 +426,78 @@ def firmware_passerelle():
     if not row or not os.path.isfile(chemin):
         raise HTTPException(404, "Aucun firmware de passerelle")
     return FileResponse(chemin, media_type="application/octet-stream")
+
+
+# ---------- Gestion des comptes depuis la page (administrateur) ----------
+
+class NouveauCompte(BaseModel):
+    username: str
+    password: str
+    admin: bool = False
+
+
+class NouveauMotDePasse(BaseModel):
+    password: str
+
+
+def verifier_nom(nom):
+    if not 3 <= len(nom) <= 32 or not all(c.isalnum() or c in "._-" for c in nom):
+        raise HTTPException(400, "Identifiant invalide : 3 a 32 caracteres, lettres, chiffres, . _ -")
+
+
+def verifier_mdp(mdp):
+    if len(mdp) < 8:
+        raise HTTPException(400, "Mot de passe trop court : 8 caracteres minimum")
+
+
+@app.get("/api/comptes")
+def lister_comptes(u: dict = Depends(administrateur)):
+    with db() as con:
+        rows = con.execute(
+            "SELECT us.username, us.admin, us.created_at, COUNT(j.id) AS envois "
+            "FROM users us LEFT JOIN jobs j ON j.user_id = us.id "
+            "GROUP BY us.id ORDER BY us.admin DESC, us.username"
+        ).fetchall()
+    return [{**dict(r), "admin": bool(r["admin"]), "moi": r["username"] == u["username"]} for r in rows]
+
+
+@app.post("/api/comptes", status_code=201)
+def creer_compte(c: NouveauCompte, u: dict = Depends(administrateur)):
+    nom = c.username.strip()
+    verifier_nom(nom)
+    verifier_mdp(c.password)
+    with db() as con:
+        if con.execute("SELECT 1 FROM users WHERE username = ?", (nom,)).fetchone():
+            raise HTTPException(409, "Cet identifiant existe deja")
+        con.execute(
+            "INSERT INTO users (username, password, admin, created_at) VALUES (?, ?, ?, ?)",
+            (nom, hacher(c.password), int(c.admin), now()),
+        )
+    return {"username": nom, "admin": c.admin}
+
+
+@app.post("/api/comptes/{nom}/mot-de-passe")
+def changer_mot_de_passe(nom: str, m: NouveauMotDePasse, u: dict = Depends(administrateur)):
+    verifier_mdp(m.password)
+    with db() as con:
+        cur = con.execute("UPDATE users SET password = ? WHERE username = ?", (hacher(m.password), nom))
+        if cur.rowcount == 0:
+            raise HTTPException(404, "Compte introuvable")
+        # Les sessions ouvertes avec l'ancien mot de passe sont fermees.
+        con.execute(
+            "DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = ?)", (nom,)
+        )
+    return {"status": "ok"}
+
+
+@app.delete("/api/comptes/{nom}")
+def supprimer_compte(nom: str, u: dict = Depends(administrateur)):
+    if nom == u["username"]:
+        raise HTTPException(400, "Vous ne pouvez pas supprimer votre propre compte")
+    with db() as con:
+        row = con.execute("SELECT id FROM users WHERE username = ?", (nom,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Compte introuvable")
+        con.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
+        con.execute("DELETE FROM users WHERE id = ?", (row["id"],))
+    return {"status": "ok"}
