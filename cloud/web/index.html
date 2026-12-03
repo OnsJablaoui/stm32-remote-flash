@@ -6,316 +6,431 @@
 <title>Labo STM32 à distance</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=VT323&display=swap" rel="stylesheet">
 <style>
   :root {
-    --masque: #0E2A63;
-    --masque-fonce: #0A1F4A;
-    --masque-clair: #1D3F86;
-    --or: #C9A24A;
-    --serigraphie: #F4F6FA;
-    --fond: #E9EDF3;
-    --encre: #13203B;
-    --gris: #56627A;
-    --ligne: #CDD4E0;
-    --vert: #2BB673;
-    --ambre: #E0A100;
-    --rouge: #C93A3A;
-    --titre: "Barlow Semi Condensed", "Arial Narrow", sans-serif;
+    /* Tapis antistatique de l'établi */
+    --tapis: #3D5563;
+    --tapis-fonce: #2E434F;
+    --sur-tapis: #E6EDF0;
+    --sur-tapis-doux: #A9BAC3;
+    /* Boîtier de l'instrument */
+    --boitier: #D9D5CC;
+    --boitier-clair: #ECE9E2;
+    --boitier-ombre: #B8B3A7;
+    --encre: #262A30;
+    --encre-douce: #5C6168;
+    /* Écrans */
+    --ecran: #1A140A;
+    --phosphore: #FFB23F;
+    --phosphore-doux: #B07B2C;
+    /* Voyants */
+    --led-vert: #3FDB86;
+    --led-ambre: #FFB23F;
+    --led-rouge: #FF5B4F;
+    --led-eteinte: #77756E;
+    --vert-touche: #2E8F57;
+    --papier: #FAF8F2;
+    --titre: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
     --texte: "IBM Plex Sans", system-ui, sans-serif;
-    --code: "IBM Plex Mono", Consolas, monospace;
+    --lcd: "VT323", "Courier New", monospace;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html { scroll-behavior: smooth; }
-  body { margin: 0; font-family: var(--texte); font-size: 1rem; line-height: 1.55; color: var(--encre); background: var(--fond); }
+  body {
+    margin: 0; font-family: var(--texte); font-size: 1rem; line-height: 1.55; color: var(--sur-tapis);
+    background-color: var(--tapis);
+    background-image: radial-gradient(rgba(255, 255, 255, .07) 1px, transparent 1.2px);
+    background-size: 22px 22px;
+  }
   h1, h2, h3 { font-family: var(--titre); line-height: 1.1; margin: 0; }
-  a { color: var(--masque-clair); }
-  :focus-visible { outline: 3px solid var(--or); outline-offset: 2px; }
-  .conteneur { max-width: 1120px; margin: 0 auto; padding-left: 1.5rem; padding-right: 1.5rem; }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--phosphore); outline-offset: 2px; }
+  .conteneur { max-width: 1160px; margin: 0 auto; padding-left: 1.5rem; padding-right: 1.5rem; }
+  .masque { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-  /* ---------- Bandeau bleu : en-tête + accroche ---------- */
-  .bandeau { position: relative; overflow: hidden; background: radial-gradient(120% 90% at 20% 30%, #12347A 0%, var(--masque) 55%, var(--masque-fonce) 100%); color: var(--serigraphie); }
-  #fond-circuit { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
-  .bandeau::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(10, 31, 74, .78) 0%, rgba(10, 31, 74, .45) 42%, rgba(10, 31, 74, 0) 70%); }
-  .bandeau > .conteneur { position: relative; z-index: 1; }
-  @media (max-width: 880px) { .bandeau::after { background: rgba(10, 31, 74, .55); } }
-  .entete { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-top: 1.1rem; padding-bottom: 1.1rem; flex-wrap: wrap; }
-  .marque { font-family: var(--titre); font-weight: 700; font-size: 1.35rem; letter-spacing: .01em; text-decoration: none; color: var(--serigraphie); }
-  .marque small { font-weight: 500; font-size: .95rem; color: #AFC0E3; margin-left: .4rem; }
+  /* ---------- En-tête et introduction, posés sur le tapis ---------- */
+  .entete { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding-top: 1.2rem; padding-bottom: 1.2rem; }
+  .marque { font-family: var(--titre); font-weight: 700; font-size: 1.4rem; text-decoration: none; }
+  .marque span { font-weight: 500; color: var(--sur-tapis-doux); margin-left: .4rem; font-size: 1rem; }
   .session { display: flex; align-items: center; gap: .9rem; font-size: .9rem; flex-wrap: wrap; }
-  .pastille { display: inline-flex; align-items: center; gap: .45rem; padding: .25rem .75rem; border-radius: 999px; background: var(--masque-fonce); font-size: .85rem; }
-  .pastille .point { width: .55rem; height: .55rem; border-radius: 50%; background: #7C8AA8; }
-  .pastille.en_ligne .point { background: var(--vert); }
-  .pastille.occupee .point { background: var(--ambre); }
-  .bouton-discret { font: inherit; font-size: .85rem; color: var(--serigraphie); background: transparent; border: 1px solid #4A66A6; border-radius: 4px; padding: .3rem .8rem; cursor: pointer; }
-  .bouton-discret:hover { border-color: var(--or); }
+  .pastille { display: inline-flex; align-items: center; gap: .5rem; padding: .3rem .8rem; border-radius: 4px; background: var(--tapis-fonce); font-size: .85rem; }
+  .bouton-discret { font: inherit; font-size: .85rem; color: var(--sur-tapis); background: transparent; border: 1px solid var(--sur-tapis-doux); border-radius: 4px; padding: .3rem .8rem; cursor: pointer; }
+  .bouton-discret:hover { border-color: var(--phosphore); }
 
-  .accroche { display: grid; grid-template-columns: 1fr 1.1fr; gap: 3rem; align-items: center; padding-top: 3.5rem; padding-bottom: 5rem; min-height: 72vh; }
-  .accroche h1 { font-size: clamp(2.3rem, 4.6vw, 3.6rem); font-weight: 700; letter-spacing: -.005em; max-width: 16ch; }
-  .accroche p { color: #C9D5EE; font-size: 1.1rem; max-width: 46ch; margin: 1.1rem 0 1.8rem; }
-  .bouton { display: inline-block; font: inherit; font-weight: 600; font-size: 1rem; text-decoration: none; color: var(--masque-fonce); background: var(--or); border: 0; border-radius: 4px; padding: .7rem 1.3rem; cursor: pointer; }
-  .bouton:hover { background: #D8B562; }
-  .bouton:disabled { background: #AAB3C5; color: #4A5568; cursor: default; }
-  .circuit { width: 100%; height: auto; display: block; filter: drop-shadow(0 18px 40px rgba(5, 15, 40, .55)); }
-  .circuit text { font-family: var(--titre); }
-  #led { transition: fill .3s; }
-  #led.en_ligne { fill: var(--vert); }
-  #led.occupee { fill: var(--ambre); animation: clignote .5s steps(2, start) infinite; }
-  #led.hors_ligne { fill: #3B4E78; }
-  @keyframes clignote { to { visibility: hidden; } }
-  @media (prefers-reduced-motion: reduce) { #led.occupee { animation: none; } html { scroll-behavior: auto; } }
+  .intro-banc { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); gap: 3rem; align-items: center; padding-top: 2rem; padding-bottom: 2.75rem; }
+  .intro-banc h1 { font-size: clamp(2.2rem, 4.4vw, 3.5rem); font-weight: 700; max-width: 17ch; }
+  .intro-banc p { color: var(--sur-tapis-doux); font-size: 1.1rem; max-width: 50ch; margin: 1rem 0 0; }
+  .photo-banc { margin: 0; background: var(--papier); color: var(--encre-douce); padding: .7rem .7rem .6rem; border-radius: 3px; box-shadow: 0 14px 30px rgba(10, 20, 28, .35); }
+  .photo-banc img { display: block; width: 100%; height: 220px; object-fit: contain; }
+  .photo-banc figcaption { font-size: .82rem; margin-top: .45rem; }
 
-  /* ---------- Espace de travail ---------- */
-  .espace { padding-top: 2.5rem; padding-bottom: 1rem; }
-  .grille { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
-  .panneau { background: #fff; border: 1px solid var(--ligne); border-radius: 6px; padding: 1.4rem 1.5rem; }
-  .panneau + .panneau { margin-top: 1.5rem; }
-  .panneau h2 { font-size: 1.45rem; font-weight: 600; margin-bottom: .9rem; display: flex; align-items: center; gap: .7rem; }
-  .aide { color: var(--gris); font-size: .9rem; margin: .8rem 0 0; }
-  .erreur { color: var(--rouge); font-size: .92rem; margin: .6rem 0 0; min-height: 1.2em; }
+  /* ---------- Voyants ---------- */
+  .led { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; flex: none; background: var(--led-eteinte); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45); }
+  .led.vert { background: var(--led-vert); box-shadow: 0 0 6px var(--led-vert), inset 0 -1px 2px rgba(0, 0, 0, .25); }
+  .led.ambre { background: var(--led-ambre); box-shadow: 0 0 6px var(--led-ambre), inset 0 -1px 2px rgba(0, 0, 0, .25); }
+  .led.rouge { background: var(--led-rouge); box-shadow: 0 0 6px var(--led-rouge), inset 0 -1px 2px rgba(0, 0, 0, .25); }
+  .led.clignote { animation: clignote .9s steps(2, start) infinite; }
+  @keyframes clignote { to { background: var(--led-eteinte); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45); } }
 
-  .depot { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; border: 2px dashed var(--ligne); border-radius: 6px; padding: 1rem; }
-  .depot input[type=file] { font: inherit; font-size: .92rem; flex: 1 1 220px; min-width: 0; }
+  /* ---------- L'instrument ---------- */
+  .instrument {
+    position: relative; color: var(--encre);
+    background: linear-gradient(180deg, var(--boitier-clair) 0%, var(--boitier) 18%, var(--boitier) 85%, var(--boitier-ombre) 100%);
+    border-radius: 14px; border: 1px solid #A9A397;
+    box-shadow: 0 2px 0 rgba(255, 255, 255, .5) inset, 0 26px 50px rgba(8, 18, 26, .45);
+    padding: 1.25rem 1.6rem 1.8rem;
+  }
+  .vis { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #F2F0EA, #9C978C 70%); border: 1px solid #8D887D; }
+  .vis::after { content: ""; position: absolute; left: 2px; right: 2px; top: 6px; height: 1.5px; background: #6E6A61; transform: rotate(-35deg); }
+  .vis.hg { top: 12px; left: 12px; } .vis.hd { top: 12px; right: 12px; }
+  .vis.bg { bottom: 12px; left: 12px; } .vis.bd { bottom: 12px; right: 12px; }
 
-  .etat { display: inline-block; font-family: var(--texte); font-size: .8rem; font-weight: 500; padding: .12rem .6rem; border-radius: 999px; }
-  .en_attente { background: #FFF3C4; color: #7A5300; }
-  .en_cours { background: #DCE8FF; color: #1D3F86; }
-  .termine { background: #D8F5E5; color: #10693E; }
-  .echec { background: #FBE1E1; color: #9C2525; }
+  .plaque { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 0 1rem .9rem; border-bottom: 1px solid var(--boitier-ombre); }
+  .plaque h2 { font-size: 1.15rem; font-weight: 700; }
+  .plaque h2 span { font-weight: 500; color: var(--encre-douce); margin-left: .5rem; }
+  .voyants { display: flex; gap: 1.3rem; list-style: none; margin: 0; padding: 0; font-family: var(--titre); font-size: .85rem; font-weight: 500; color: var(--encre-douce); }
+  .voyants li { display: flex; align-items: center; gap: .45rem; }
 
-  .panneau + .panneau { margin-top: 1.5rem; }
-  .depot input[type=text] { font: inherit; font-size: .92rem; width: 9rem; padding: .5rem .6rem; border: 1px solid var(--ligne); border-radius: 4px; }
-  .depot label { font-size: .9rem; color: var(--gris); display: flex; align-items: center; gap: .5rem; }
-  .gw-etat { font-size: .92rem; margin: 0 0 1rem; padding: .55rem .8rem; border-radius: 4px; border-left: 4px solid var(--ligne); background: var(--fond); }
-  .gw-etat.a-jour { border-left-color: var(--vert); }
-  .gw-etat.attente { border-left-color: var(--ambre); }
-  .details { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0 0 1rem; font-size: .92rem; }
-  .details dt { color: var(--gris); }
-  .details dd { margin: 0; }
-  .vide { color: var(--gris); margin: 0 0 1rem; }
-  .progression { list-style: none; display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 .8rem; padding: 0; counter-reset: prog; }
-  .progression li { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--gris); padding: .3rem .65rem .3rem .4rem; border: 1px solid var(--ligne); border-radius: 999px; background: #fff; }
-  .progression li::before { counter-increment: prog; content: counter(prog); display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--fond); font-family: var(--code); font-size: .72rem; }
-  .progression li.fait { color: var(--encre); border-color: var(--or); }
-  .progression li.fait::before { content: "✓"; background: var(--or); color: var(--masque-fonce); }
-  .progression li.actif { color: var(--masque); border-color: var(--masque); font-weight: 600; }
-  .progression li.actif::before { background: var(--masque); color: #fff; animation: battement 1s ease-in-out infinite; }
-  .progression li.rate { color: var(--rouge); border-color: var(--rouge); }
-  .progression li.rate::before { content: "✕"; background: var(--rouge); color: #fff; }
-  .progression li.secours { color: #7A5800; border-color: var(--ambre); background: #FFF7E0; }
-  .progression li.secours::before { content: "↺"; background: var(--ambre); color: #fff; }
-  @keyframes battement { 50% { opacity: .35; } }
-  @media (prefers-reduced-motion: reduce) { .progression li.actif::before { animation: none; } }
-  .curseur { display: inline-block; width: .55em; height: 1em; vertical-align: text-bottom; background: var(--or); animation: battement 1s steps(1) infinite; }
-  @media (prefers-reduced-motion: reduce) { .curseur { animation: none; } }
-  .terminal { background: var(--masque-fonce); color: #DDE6F7; font-family: var(--code); font-size: .88rem; line-height: 1.6; border-radius: 6px; padding: 1rem 1.1rem; min-height: 9rem; max-height: 22rem; overflow: auto; white-space: pre-wrap; margin: 0; border-left: 4px solid var(--or); }
+  /* Synoptique sérigraphié de la chaîne */
+  .synoptique { margin: 1.1rem 0 .4rem; overflow-x: auto; }
+  .synoptique svg { display: block; width: 100%; min-width: 600px; height: auto; }
+  .synoptique text { font-family: var(--titre); }
+  .synoptique .liaison { fill: none; stroke: var(--encre); stroke-width: 2; stroke-linecap: round; transition: stroke .3s; }
+  .synoptique .liaison.active { stroke: #C47E12; stroke-width: 2.5; }
+  .synoptique .bloc { fill: var(--boitier-clair); stroke: var(--encre); stroke-width: 1.6; }
+  .synoptique .glyphe { fill: none; stroke: var(--encre); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .synoptique .voyant { fill: var(--led-eteinte); transition: fill .3s; }
+  .synoptique .voyant.vert { fill: var(--led-vert); }
+  .synoptique .voyant.ambre { fill: var(--led-ambre); }
+  .synoptique .paquet { fill: #FFC25E; }
+  #led.occupee { animation: clignote-svg .5s steps(2, start) infinite; }
+  @keyframes clignote-svg { to { fill: var(--led-eteinte); } }
+  .legende-synoptique { margin: 0 0 1.2rem; padding: 0 1rem; font-size: .9rem; color: var(--encre-douce); min-height: 1.4em; }
 
-  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-  th { text-align: left; font-weight: 500; color: var(--gris); padding: 0 .4rem .5rem; border-bottom: 1px solid var(--ligne); }
-  td { padding: .55rem .4rem; border-bottom: 1px solid #E5E9F0; }
-  tbody tr { cursor: pointer; }
-  tbody tr:hover, tbody tr:focus-visible { background: #F2F5FA; }
-  .historique-vide { color: var(--gris); font-size: .92rem; padding: .8rem .4rem; }
-  .table-defile { overflow-x: auto; }
+  /* Modules regroupés comme sur une façade d'appareil */
+  .modules { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 1.6rem; align-items: start; }
+  .colonne { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.6rem; }
+  .module { position: relative; border: 1.5px solid #9F998D; border-radius: 10px; padding: 1.5rem 1.2rem 1.2rem; }
+  .module > h2 { position: absolute; top: -.75rem; left: 1rem; padding: 0 .5rem; background: var(--boitier); font-size: 1rem; font-weight: 600; display: flex; align-items: center; gap: .5rem; }
+  .aide { color: var(--encre-douce); font-size: .88rem; margin: .8rem 0 0; }
+  .erreur { color: #B3261E; font-size: .9rem; margin: .6rem 0 0; min-height: 1.2em; }
 
-  .connexion { max-width: 420px; margin: 0 auto; }
-  .connexion label { display: block; font-weight: 500; font-size: .92rem; margin-top: .8rem; }
-  .connexion input { display: block; width: 100%; font: inherit; padding: .6rem .7rem; margin-top: .3rem; border: 1px solid var(--ligne); border-radius: 4px; }
-  .connexion .bouton { margin-top: 1.2rem; }
+  /* Fente de chargement */
+  .chargement { display: flex; gap: 1rem; align-items: stretch; flex-wrap: wrap; }
+  .fente {
+    flex: 1 1 260px; display: flex; align-items: center; gap: .9rem; cursor: pointer;
+    background: #C9C4B8; border-radius: 8px; padding: .9rem 1rem;
+    box-shadow: inset 0 3px 6px rgba(0, 0, 0, .28), inset 0 -1px 0 rgba(255, 255, 255, .5);
+    transition: background .2s;
+  }
+  .fente:hover, .fente.survol { background: #C2BCAE; }
+  .fente:focus-within { outline: 3px solid var(--phosphore); outline-offset: 2px; }
+  .fente .encoche { width: 34px; height: 44px; flex: none; border-radius: 4px; background: var(--ecran); box-shadow: inset 0 0 0 3px #3A3428; position: relative; }
+  .fente .encoche::after { content: ".bin"; position: absolute; inset: auto 0 6px; text-align: center; font-family: var(--lcd); font-size: .9rem; color: var(--phosphore); }
+  .fente.chargee .encoche::after { color: var(--led-vert); }
+  #nom-fichier { font-size: .92rem; color: var(--encre); overflow-wrap: anywhere; }
 
-  /* ---------- Fonctionnement ---------- */
-  .section { padding-top: 3.5rem; padding-bottom: 1rem; }
-  .section > h2 { font-size: 2rem; font-weight: 700; margin-bottom: .4rem; }
-  .section > .intro { color: var(--gris); max-width: 62ch; margin: 0 0 2rem; }
-  .etapes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; counter-reset: etape; border-top: 3px solid var(--masque); }
-  .etapes { margin-bottom: 1.5rem; }
-  .etapes li { counter-increment: etape; padding: 1.2rem 1.4rem 0 0; position: relative; }
-  .etapes li::before { content: counter(etape); position: absolute; top: -1.05rem; left: 0; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--or); color: var(--masque-fonce); font-family: var(--titre); font-weight: 700; display: grid; place-items: center; }
-  .etapes h3 { font-size: 1.25rem; font-weight: 600; margin: .6rem 0 .4rem; }
-  .etapes p { margin: 0; color: var(--gris); font-size: .94rem; }
+  .touche {
+    font: inherit; font-family: var(--titre); font-weight: 600; font-size: 1rem; cursor: pointer;
+    color: var(--encre); background: linear-gradient(180deg, #F4F2EC, #D2CDC1); border: 1px solid #8F897D; border-radius: 8px;
+    padding: .7rem 1.2rem; box-shadow: 0 3px 0 #8F897D, 0 4px 8px rgba(0, 0, 0, .18);
+    transition: transform .06s, box-shadow .06s;
+  }
+  .touche:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 #8F897D, 0 1px 3px rgba(0, 0, 0, .2); }
+  .touche.marche { color: #fff; background: linear-gradient(180deg, #3CAE6C, var(--vert-touche)); border-color: #1F6B40; box-shadow: 0 3px 0 #1F6B40, 0 4px 8px rgba(0, 0, 0, .18); min-width: 9.5rem; }
+  .touche.marche:active:not(:disabled) { box-shadow: 0 0 0 #1F6B40; }
+  .touche:disabled { cursor: default; opacity: .55; }
 
-  /* ---------- Le banc ---------- */
+  /* Écran LCD */
+  .ecran {
+    position: relative; background: var(--ecran); color: var(--phosphore); border-radius: 8px;
+    font-family: var(--lcd); font-size: 1.25rem; line-height: 1.3;
+    box-shadow: inset 0 0 0 4px #3A3428, inset 0 6px 18px rgba(0, 0, 0, .6);
+    padding: .9rem 1.1rem;
+    text-shadow: 0 0 4px rgba(255, 178, 63, .45);
+  }
+  .ecran::after { content: ""; position: absolute; inset: 4px; border-radius: 5px; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .18) 0 1px, transparent 1px 3px); }
+  .entete-ecran { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; color: var(--phosphore-doux); font-size: 1.05rem; border-bottom: 1px dashed #4A3C22; padding-bottom: .35rem; margin-bottom: .5rem; }
+  .details { display: grid; grid-template-columns: max-content 1fr; gap: 0 1rem; margin: 0 0 .5rem; font-size: 1.1rem; }
+  .details dt { color: var(--phosphore-doux); }
+  .details dd { margin: 0; overflow-wrap: anywhere; }
+  .vide { margin: .3rem 0; }
+  .terminal { font: inherit; color: inherit; margin: 0; min-height: 10rem; max-height: 20rem; overflow: auto; white-space: pre-wrap; }
+  .curseur { display: inline-block; width: .55em; height: 1em; vertical-align: text-bottom; background: var(--phosphore); animation: clignote-curseur 1s steps(1) infinite; }
+  @keyframes clignote-curseur { 50% { opacity: 0; } }
+
+  /* État d'un envoi : voyant + mot */
+  .etat { display: inline-flex; align-items: center; gap: .4rem; font-family: var(--texte); font-size: .85rem; font-weight: 500; text-shadow: none; }
+  .etat::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: var(--led-eteinte); }
+  .etat.termine::before { background: var(--led-vert); box-shadow: 0 0 5px var(--led-vert); }
+  .etat.echec::before { background: var(--led-rouge); box-shadow: 0 0 5px var(--led-rouge); }
+  .etat.en_cours::before { background: var(--led-ambre); box-shadow: 0 0 5px var(--led-ambre); animation: clignote-curseur 1s steps(1) infinite; }
+  .etat.en_attente::before { background: transparent; border: 1.5px solid var(--encre-douce); }
+
+  /* Rangée de voyants de progression */
+  .progression { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(5.6rem, 1fr)); gap: .4rem; margin: 0 0 .9rem; padding: 0; }
+  .progression li { display: flex; flex-direction: column; align-items: center; gap: .35rem; text-align: center; font-family: var(--titre); font-size: .82rem; font-weight: 500; color: var(--encre-douce); }
+  .progression li::before { content: ""; width: .8rem; height: .8rem; border-radius: 50%; background: var(--led-eteinte); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45); }
+  .progression li.fait { color: var(--encre); }
+  .progression li.fait::before { background: var(--led-vert); box-shadow: 0 0 6px var(--led-vert); }
+  .progression li.actif { color: var(--encre); font-weight: 700; }
+  .progression li.actif::before { background: var(--led-ambre); box-shadow: 0 0 6px var(--led-ambre); animation: clignote .7s steps(2, start) infinite; }
+  .progression li.rate { color: #B3261E; font-weight: 600; }
+  .progression li.rate::before { background: var(--led-rouge); box-shadow: 0 0 6px var(--led-rouge); }
+  .progression li.secours { color: #8A5A00; font-weight: 600; }
+  .progression li.secours::before { background: var(--led-ambre); box-shadow: 0 0 6px var(--led-ambre); }
+
+  /* Journal imprimé sur ruban */
+  .ruban {
+    background: var(--papier); color: var(--encre); font-family: var(--lcd); font-size: 1.1rem; line-height: 1.25;
+    padding: .9rem .8rem 1rem; max-height: 26rem; overflow: auto;
+    --dent: 7px;
+    -webkit-mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / calc(2 * var(--dent)) 51% repeat-x, linear-gradient(#000 0 0) bottom / 100% 50% no-repeat;
+    mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / calc(2 * var(--dent)) 51% repeat-x, linear-gradient(#000 0 0) bottom / 100% 50% no-repeat;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .15);
+  }
+  .ruban table { width: 100%; border-collapse: collapse; }
+  .ruban th { font-weight: 400; text-align: left; color: var(--encre-douce); padding: .3rem .4rem; border-bottom: 1px dashed #B8B2A5; }
+  .ruban td { padding: .35rem .4rem; border-bottom: 1px dashed #DDD8CC; vertical-align: middle; }
+  .ruban tbody tr { cursor: pointer; }
+  .ruban tbody tr:hover, .ruban tbody tr:focus-visible { background: #F0ECE0; }
+  .ruban .etat { font-size: .78rem; white-space: nowrap; }
+  .historique-vide { margin: .4rem; color: var(--encre-douce); }
+
+  /* Champs de saisie sur la façade */
+  .champ { display: block; font-family: var(--titre); font-weight: 500; font-size: .92rem; color: var(--encre-douce); }
+  .champ input[type=text], .champ input[type=password] {
+    display: block; width: 100%; margin-top: .3rem; font-family: var(--lcd); font-size: 1.3rem; color: var(--phosphore);
+    background: var(--ecran); border: 0; border-radius: 6px; padding: .45rem .7rem;
+    box-shadow: inset 0 0 0 3px #3A3428, inset 0 4px 10px rgba(0, 0, 0, .6);
+  }
+  .champ input::placeholder { color: var(--phosphore-doux); }
+  input[type=file]::file-selector-button { font: inherit; font-family: var(--titre); font-weight: 600; margin-right: .7rem; padding: .4rem .8rem; border-radius: 6px; border: 1px solid #8F897D; background: linear-gradient(180deg, #F4F2EC, #D2CDC1); cursor: pointer; }
+  input[type=file] { font-size: .88rem; max-width: 100%; }
+
+  /* Écran d'identification */
+  .identification { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.6rem; align-items: stretch; }
+  .identification .ecran { display: flex; flex-direction: column; justify-content: center; gap: .3rem; font-size: 1.5rem; }
+  .identification .ecran small { font-size: 1.1rem; color: var(--phosphore-doux); }
+  .identification form { display: grid; gap: .9rem; align-content: start; }
+
+  /* Maintenance de la passerelle */
+  .gw-ligne { display: grid; gap: .8rem; }
+  .gw-ligne .champ { max-width: 10rem; }
+  .gw-etat { display: flex; align-items: center; gap: .5rem; font-size: .9rem; margin: 0 0 1rem; }
+  .ecran.petit { font-size: 1.1rem; padding: .6rem .9rem; margin-bottom: .9rem; }
+  .ecran.petit .details { margin: 0; }
+
+  /* ---------- Mode d'emploi et fiche technique : feuilles de papier ---------- */
+  .feuille { background: var(--papier); color: var(--encre); border-radius: 4px; padding: 2.2rem 2.4rem; margin-top: 3rem; box-shadow: 0 14px 30px rgba(10, 20, 28, .3); }
+  .feuille > h2 { font-size: 1.9rem; font-weight: 700; }
+  .feuille > .chapeau { color: var(--encre-douce); max-width: 64ch; margin: .5rem 0 1.8rem; }
+  .etapes { list-style: none; counter-reset: etape; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.6rem; }
+  .etapes li { counter-increment: etape; border-top: 2px solid var(--encre); padding-top: .8rem; }
+  .etapes li::before { content: counter(etape); display: block; font-family: var(--lcd); font-size: 2.4rem; line-height: 1; color: #C47E12; margin-bottom: .3rem; }
+  .etapes h3 { font-size: 1.2rem; font-weight: 600; margin-bottom: .35rem; }
+  .etapes p { margin: 0; color: var(--encre-douce); font-size: .94rem; }
   .banc { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 2.5rem; align-items: start; }
+  .banc.sans-photo { grid-template-columns: minmax(0, 1fr); max-width: 760px; }
   .photos { display: grid; gap: 1rem; }
-  figure { margin: 0; }
-  figure img { width: 100%; height: auto; display: block; border-radius: 6px; border: 1px solid var(--ligne); }
-  figcaption { color: var(--gris); font-size: .88rem; margin-top: .45rem; }
+  .photos figure { margin: 0; }
+  .photos img { display: block; width: 100%; height: auto; border-radius: 3px; border: 1px solid #E2DDD1; }
+  .photos figcaption { font-size: .85rem; color: var(--encre-douce); margin-top: .4rem; }
   .fiche { width: 100%; border-collapse: collapse; font-size: .95rem; }
-  .fiche th { width: 38%; vertical-align: top; color: var(--gris); font-weight: 500; padding: .6rem .8rem .6rem 0; border-bottom: 1px solid var(--ligne); }
-  .fiche td { padding: .6rem 0; border-bottom: 1px solid var(--ligne); cursor: default; }
-  .banc h3 { font-size: 1.3rem; font-weight: 600; margin: 2rem 0 .5rem; }
-  .banc pre { background: #fff; border: 1px solid var(--ligne); border-radius: 6px; padding: .9rem 1rem; font-family: var(--code); font-size: .85rem; overflow-x: auto; margin: 0; }
+  .fiche th { width: 38%; text-align: left; vertical-align: top; color: var(--encre-douce); font-weight: 500; padding: .6rem .8rem .6rem 0; border-bottom: 1px solid #E2DDD1; }
+  .fiche td { padding: .6rem 0; border-bottom: 1px solid #E2DDD1; }
+  .banc h3 { font-size: 1.25rem; font-weight: 600; margin: 2rem 0 .4rem; }
+  .banc pre { background: var(--ecran); color: var(--phosphore); font-family: var(--lcd); font-size: 1.15rem; line-height: 1.3; border-radius: 6px; padding: .9rem 1.1rem; overflow-x: auto; margin: .6rem 0 0; }
 
-  .pied { margin-top: 4rem; background: var(--masque); color: #AFC0E3; font-size: .9rem; }
-  .pied .conteneur { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-top: 1.4rem; padding-bottom: 1.4rem; }
-  .pied a { color: var(--serigraphie); }
+  .pied { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-top: 2.5rem; padding-bottom: 2rem; color: var(--sur-tapis-doux); font-size: .9rem; }
 
-  @media (max-width: 880px) {
-    .accroche, .grille, .banc { grid-template-columns: minmax(0, 1fr); }
-    .accroche { gap: 2rem; padding-top: 1.5rem; }
-    .etapes { grid-template-columns: 1fr 1fr; row-gap: 2.4rem; }
+  @media (max-width: 900px) {
+    .intro-banc, .modules, .identification, .banc { grid-template-columns: minmax(0, 1fr); }
+    .intro-banc { gap: 1.5rem; }
+    .etapes { grid-template-columns: 1fr 1fr; }
+    .instrument { padding: 1rem 1rem 1.4rem; }
+    .plaque { padding: 0 .6rem .8rem; }
+    .feuille { padding: 1.6rem 1.3rem; }
   }
   @media (max-width: 520px) {
+    .conteneur { padding-left: .8rem; padding-right: .8rem; }
     .etapes { grid-template-columns: 1fr; }
-    .conteneur { padding-left: 1rem; padding-right: 1rem; }
+    .voyants { gap: .8rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .led.clignote, #led.occupee, .curseur, .etat.en_cours::before, .progression li.actif::before { animation: none; }
   }
 </style>
 </head>
 <body>
 
-<div class="bandeau">
-  <canvas id="fond-circuit" aria-hidden="true"></canvas>
-  <header class="conteneur entete">
-    <a class="marque" href="#">Labo STM32<small>ENISo</small></a>
-    <div class="session">
-      <span id="pastille" class="pastille hors_ligne"><span class="point"></span><span id="etat-carte">Carte hors ligne</span></span>
-      <span id="utilisateur" hidden></span>
-      <button id="deconnexion" class="bouton-discret" hidden>Se déconnecter</button>
+<header class="conteneur entete">
+  <a class="marque" href="#">Labo STM32<span>ENISo</span></a>
+  <div class="session">
+    <span id="pastille" class="pastille hors_ligne"><span id="pastille-led" class="led"></span><span id="etat-carte">Carte hors ligne</span></span>
+    <span id="utilisateur" hidden></span>
+    <button id="deconnexion" class="bouton-discret" hidden>Se déconnecter</button>
+  </div>
+</header>
+
+<section class="conteneur intro-banc">
+  <div>
+    <h1>Programmez une vraie STM32 depuis votre navigateur</h1>
+    <p>Déposez votre fichier .bin : une passerelle ESP32 l'écrit sur la carte, vérifie chaque octet, puis vous renvoie ce que le programme affiche.</p>
+  </div>
+  <figure class="photo-banc">
+    <img src="img/cartes.jpg" alt="La carte Blue Pill STM32 et la passerelle ESP32" width="900" height="1200">
+    <figcaption>Le matériel réel : une Blue Pill STM32 et sa passerelle ESP32.</figcaption>
+  </figure>
+</section>
+
+<main class="conteneur">
+  <section id="espace" class="instrument" aria-label="Banc de programmation">
+    <span class="vis hg" aria-hidden="true"></span><span class="vis hd" aria-hidden="true"></span>
+    <span class="vis bg" aria-hidden="true"></span><span class="vis bd" aria-hidden="true"></span>
+
+    <div class="plaque">
+      <h2>Banc de programmation<span>Blue Pill STM32F103</span></h2>
+      <ul class="voyants" aria-label="Voyants du banc">
+        <li><span id="v-serveur" class="led"></span>Serveur</li>
+        <li><span id="v-passerelle" class="led"></span>Passerelle</li>
+        <li><span id="v-carte" class="led"></span>Carte occupée</li>
+      </ul>
     </div>
-  </header>
 
-  <section class="conteneur accroche">
-    <div>
-      <h1>Programmez une vraie STM32 depuis votre navigateur</h1>
-      <p>Déposez votre fichier .bin : une passerelle ESP32 l'écrit sur la carte, vérifie chaque octet, puis vous renvoie ce que le programme affiche.</p>
-      <a class="bouton" href="#espace">Envoyer un programme</a>
-    </div>
+    <div class="synoptique">
+      <svg id="schema" viewBox="0 0 1000 118" role="img" aria-label="Chaîne de programmation : navigateur, serveur cloud, passerelle ESP32, carte STM32">
+        <path id="lien-https" class="liaison" d="M190 62 H300"/>
+        <path id="lien-wifi" class="liaison" d="M450 62 H560"/>
+        <path id="lien-uart" class="liaison" d="M710 52 H810 M710 72 H810"/>
+        <path id="trajet-uart" d="M710 62 H810" fill="none" stroke="none"/>
+        <text x="245" y="50" font-size="13" text-anchor="middle" fill="#5C6168">HTTPS</text>
+        <text x="505" y="50" font-size="13" text-anchor="middle" fill="#5C6168">Wi-Fi</text>
+        <text x="760" y="42" font-size="13" text-anchor="middle" fill="#5C6168">UART</text>
 
-    <svg class="circuit" viewBox="0 0 560 300" role="img" aria-label="Chaîne de programmation : navigateur, serveur cloud, passerelle ESP32, carte STM32">
-      <rect x="4" y="4" width="552" height="292" rx="14" fill="#123274" stroke="#2A4C94" stroke-width="2"/>
-      <circle cx="26" cy="26" r="7" fill="none" stroke="#C9A24A" stroke-width="3"/>
-      <circle cx="534" cy="26" r="7" fill="none" stroke="#C9A24A" stroke-width="3"/>
-      <circle cx="26" cy="274" r="7" fill="none" stroke="#C9A24A" stroke-width="3"/>
-      <circle cx="534" cy="274" r="7" fill="none" stroke="#C9A24A" stroke-width="3"/>
-
-      <g fill="none" stroke="#C9A24A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".9">
-        <path d="M128 92 H170 V72 H206"/>
-        <path d="M128 104 H178 V112 H206"/>
-        <path d="M296 92 H340"/>
-        <path d="M296 112 H318 V200 H340"/>
-        <path d="M430 200 H452 V172 H470"/>
-        <path d="M430 212 H462 V222 H470"/>
-      </g>
-      <g fill="#C9A24A">
-        <circle cx="170" cy="72" r="4"/><circle cx="178" cy="112" r="4"/>
-        <circle cx="318" cy="112" r="4"/><circle cx="452" cy="172" r="4"/>
-      </g>
-
-      <g>
-        <rect x="40" y="64" width="88" height="62" rx="5" fill="#0A1F4A" stroke="#F4F6FA" stroke-width="2"/>
-        <rect x="50" y="74" width="68" height="40" rx="2" fill="#1D3F86"/>
-        <path d="M32 132 H136" stroke="#F4F6FA" stroke-width="3" stroke-linecap="round"/>
-        <text x="84" y="156" fill="#F4F6FA" font-size="15" font-weight="600" text-anchor="middle">Navigateur</text>
-      </g>
-
-      <g>
-        <rect x="206" y="58" width="90" height="70" rx="6" fill="#0A1F4A" stroke="#F4F6FA" stroke-width="2"/>
-        <path d="M228 103 a12 12 0 0 1 4 -23 a17 17 0 0 1 32 -2 a12 12 0 0 1 10 25 z" fill="none" stroke="#C9A24A" stroke-width="2.5"/>
-        <text x="251" y="152" fill="#F4F6FA" font-size="15" font-weight="600" text-anchor="middle">Serveur cloud</text>
-      </g>
-
-      <g>
-        <rect x="340" y="80" width="90" height="34" rx="4" fill="#0A1F4A" stroke="#F4F6FA" stroke-width="2"/>
-        <path d="M350 104 v-14 h10 v14 h10 v-14 h10 v14 h10 v-14 h10" fill="none" stroke="#C9A24A" stroke-width="2"/>
-        <rect x="340" y="114" width="90" height="110" rx="4" fill="#0A1F4A" stroke="#F4F6FA" stroke-width="2"/>
-        <rect x="356" y="128" width="58" height="58" rx="3" fill="#1D3F86" stroke="#AFC0E3" stroke-width="1"/>
-        <text x="385" y="162" fill="#F4F6FA" font-size="14" font-weight="700" text-anchor="middle">ESP32</text>
-        <text x="385" y="246" fill="#F4F6FA" font-size="15" font-weight="600" text-anchor="middle">Passerelle</text>
-      </g>
-
-      <g>
-        <rect x="470" y="140" width="62" height="96" rx="4" fill="#0A1F4A" stroke="#F4F6FA" stroke-width="2"/>
-        <g stroke="#C9A24A" stroke-width="2">
-          <path d="M486 158 h-6 M486 168 h-6 M486 178 h-6 M486 188 h-6 M516 158 h6 M516 168 h6 M516 178 h6 M516 188 h6"/>
+        <g>
+          <rect class="bloc" x="40" y="20" width="150" height="84" rx="8"/>
+          <rect class="glyphe" x="93" y="38" width="44" height="30" rx="3"/>
+          <path class="glyphe" d="M93 46 H137 M86 76 H144"/>
+          <text x="115" y="96" font-size="14" font-weight="600" text-anchor="middle" fill="#262A30">Navigateur</text>
+          <circle id="n-navigateur" class="voyant" cx="176" cy="34" r="5"/>
         </g>
-        <rect x="486" y="152" width="30" height="42" rx="2" fill="#1D3F86"/>
-        <circle id="led" class="hors_ligne" cx="501" cy="216" r="7" stroke="#F4F6FA" stroke-width="1.5"/>
-        <text x="501" y="258" fill="#F4F6FA" font-size="15" font-weight="600" text-anchor="middle">STM32</text>
-      </g>
+        <g>
+          <rect class="bloc" x="300" y="20" width="150" height="84" rx="8"/>
+          <path class="glyphe" d="M357 70 a11 11 0 0 1 3 -21 a15 15 0 0 1 29 -2 a11 11 0 0 1 9 23 z"/>
+          <text x="375" y="96" font-size="14" font-weight="600" text-anchor="middle" fill="#262A30">Serveur cloud</text>
+          <circle id="n-serveur" class="voyant" cx="436" cy="34" r="5"/>
+        </g>
+        <g>
+          <rect class="bloc" x="560" y="20" width="150" height="84" rx="8"/>
+          <rect class="glyphe" x="615" y="44" width="40" height="28" rx="2"/>
+          <path class="glyphe" d="M619 44 V36 H627 V44 M631 44 V36 H639 V44 M643 44 V36 H651 V44"/>
+          <text x="635" y="96" font-size="14" font-weight="600" text-anchor="middle" fill="#262A30">Passerelle ESP32</text>
+          <circle id="n-passerelle" class="voyant" cx="696" cy="34" r="5"/>
+        </g>
+        <g>
+          <rect class="bloc" x="810" y="20" width="150" height="84" rx="8"/>
+          <rect class="glyphe" x="868" y="38" width="34" height="34" rx="2"/>
+          <path class="glyphe" d="M868 46 H861 M868 55 H861 M868 64 H861 M902 46 H909 M902 55 H909 M902 64 H909"/>
+          <text x="885" y="96" font-size="14" font-weight="600" text-anchor="middle" fill="#262A30">Carte STM32</text>
+          <circle id="led" class="voyant hors_ligne" cx="946" cy="34" r="5"/>
+        </g>
+        <g id="paquets"></g>
+      </svg>
+    </div>
+    <p id="legende" class="legende-synoptique" aria-live="polite"></p>
 
-      <text x="167" y="56" fill="#AFC0E3" font-size="13" text-anchor="middle">HTTPS</text>
-      <text x="318" y="82" fill="#AFC0E3" font-size="13" text-anchor="middle">Wi-Fi</text>
-      <text x="450" y="134" fill="#AFC0E3" font-size="13" text-anchor="middle">UART</text>
-    </svg>
-  </section>
-</div>
-
-<main>
-  <section id="espace" class="conteneur espace" aria-label="Espace de travail">
-
-    <div id="connexion" class="panneau connexion" hidden>
-      <h2>Connexion</h2>
-      <form id="form-connexion">
-        <label for="nom">Identifiant</label>
-        <input type="text" id="nom" autocomplete="username" required>
-        <label for="mdp">Mot de passe</label>
-        <input type="password" id="mdp" autocomplete="current-password" required>
-        <button type="submit" class="bouton">Se connecter</button>
-      </form>
-      <p id="erreur-connexion" class="erreur" role="alert"></p>
-      <p class="aide">Les comptes sont créés par l'administrateur de la plateforme.</p>
+    <div id="connexion" class="identification" hidden>
+      <div class="ecran">
+        <span>Identification requise</span>
+        <small>Les comptes sont créés par l'administrateur de la plateforme.</small>
+      </div>
+      <div class="module">
+        <h2>Connexion</h2>
+        <form id="form-connexion">
+          <label class="champ">Identifiant
+            <input type="text" id="nom" autocomplete="username" required>
+          </label>
+          <label class="champ" style="margin-top:.9rem">Mot de passe
+            <input type="password" id="mdp" autocomplete="current-password" required>
+          </label>
+          <div style="margin-top:1.1rem"><button type="submit" class="touche marche">Se connecter</button></div>
+        </form>
+        <p id="erreur-connexion" class="erreur" role="alert"></p>
+      </div>
     </div>
 
-    <div id="application" class="grille" hidden>
-      <div>
-        <div class="panneau">
-          <h2>Envoyer un programme</h2>
+    <div id="application" class="modules" hidden>
+      <div class="colonne">
+        <div class="module">
+          <h2>Chargement du programme</h2>
           <form id="formulaire">
-            <div class="depot">
-              <input type="file" id="fichier" accept=".bin" aria-label="Fichier .bin à envoyer">
-              <button type="submit" id="bouton" class="bouton">Exécuter sur la carte</button>
+            <div class="chargement">
+              <label id="fente" class="fente" for="fichier">
+                <span class="encoche" aria-hidden="true"></span>
+                <span id="nom-fichier">Glissez un fichier .bin ici, ou cliquez pour le choisir</span>
+                <input type="file" id="fichier" class="masque" accept=".bin">
+              </label>
+              <button type="submit" id="bouton" class="touche marche">Exécuter</button>
             </div>
           </form>
           <p id="message" class="erreur" role="alert"></p>
           <p class="aide">Fichier .bin de 256 Ko au plus. Le programme s'exécute jusqu'à la ligne « FIN », ou 30 secondes au maximum.</p>
         </div>
 
-        <div class="panneau">
-          <h2>Résultat <span id="etat"></span></h2>
-          <p id="vide" class="vide">Envoyez un programme, ou choisissez une ligne de l'historique.</p>
-          <dl id="details" class="details" hidden></dl>
+        <div class="module">
+          <h2>Sortie série <span id="etat"></span></h2>
           <ol id="etapes" class="progression" aria-label="Progression" hidden></ol>
-          <pre id="sortie" class="terminal" aria-live="polite"></pre>
-        </div>
-      </div>
-
-      <div>
-      <div class="panneau">
-        <h2>Historique</h2>
-        <div class="table-defile">
-          <table>
-            <thead><tr><th>Fichier</th><th>Déposé le</th><th>Par</th><th>État</th></tr></thead>
-            <tbody id="historique"></tbody>
-          </table>
-        </div>
-        <p id="historique-vide" class="historique-vide" hidden>Aucun envoi pour l'instant.</p>
-      </div>
-
-      <div id="panneau-passerelle" class="panneau" hidden>
-        <h2>Passerelle ESP32</h2>
-        <dl class="details">
-          <dt>En service</dt><dd id="gw-service">—</dd>
-          <dt>Dernière déposée</dt><dd id="gw-derniere">aucune</dd>
-        </dl>
-        <p id="gw-etat" class="gw-etat" hidden></p>
-        <form id="form-passerelle">
-          <div class="depot">
-            <input type="file" id="gw-fichier" accept=".bin" aria-label="Programme .bin de la passerelle">
-            <label>Version <input type="text" id="gw-version" placeholder="1.1" maxlength="32" required></label>
-            <button type="submit" id="gw-bouton" class="bouton">Mettre à jour la passerelle</button>
+          <div class="ecran">
+            <div class="entete-ecran"><span>USART1</span><span>115200 bauds, 8N1</span></div>
+            <p id="vide" class="vide">Aucun programme chargé. Envoyez un .bin, ou choisissez une ligne du journal.</p>
+            <dl id="details" class="details" hidden></dl>
+            <pre id="sortie" class="terminal" aria-live="polite"></pre>
           </div>
-        </form>
-        <p id="gw-message" class="erreur" role="alert"></p>
-        <p class="aide">Dans Arduino IDE : Croquis → Exporter les binaires compilés, puis choisir esp32_gateway.ino.bin. La version doit être celle écrite dans VERSION_PASSERELLE. La passerelle installe la mise à jour entre deux travaux, en moins d'une minute.</p>
+        </div>
       </div>
+
+      <div class="colonne">
+        <div class="module">
+          <h2>Journal des envois</h2>
+          <div class="ruban">
+            <table>
+              <thead><tr><th>Fichier</th><th>Déposé le</th><th>Par</th><th>État</th></tr></thead>
+              <tbody id="historique"></tbody>
+            </table>
+            <p id="historique-vide" class="historique-vide" hidden>Aucun envoi pour l'instant.</p>
+          </div>
+        </div>
+
+        <div id="panneau-passerelle" class="module" hidden>
+          <h2>Maintenance de la passerelle</h2>
+          <div class="ecran petit">
+            <dl class="details">
+              <dt>En service</dt><dd id="gw-service">—</dd>
+              <dt>Déposée</dt><dd id="gw-derniere">aucune</dd>
+            </dl>
+          </div>
+          <p id="gw-etat" class="gw-etat" hidden><span id="gw-led" class="led"></span><span id="gw-texte"></span></p>
+          <form id="form-passerelle" class="gw-ligne">
+            <input type="file" id="gw-fichier" accept=".bin" aria-label="Programme .bin de la passerelle">
+            <label class="champ">Version
+              <input type="text" id="gw-version" placeholder="1.1" maxlength="32" required>
+            </label>
+            <div><button type="submit" id="gw-bouton" class="touche">Mettre à jour la passerelle</button></div>
+          </form>
+          <p id="gw-message" class="erreur" role="alert"></p>
+          <p class="aide">Dans Arduino IDE : Croquis → Exporter les binaires compilés, puis choisir esp32_gateway.ino.bin. La version doit être celle écrite dans VERSION_PASSERELLE. La passerelle installe la mise à jour entre deux travaux, en moins d'une minute.</p>
+        </div>
       </div>
     </div>
   </section>
 
-  <section class="conteneur section" aria-labelledby="titre-etapes">
+  <section class="feuille" aria-labelledby="titre-etapes">
     <h2 id="titre-etapes">Du code à la carte, en quatre étapes</h2>
-    <p class="intro">Le programme ne passe jamais directement de votre PC à la carte : il transite par le serveur, et c'est la passerelle qui vient le chercher. Aucun câble, aucun logiciel à installer.</p>
+    <p class="chapeau">Le programme ne passe jamais directement de votre PC à la carte : il transite par le serveur, et c'est la passerelle qui vient le chercher. Aucun câble, aucun logiciel à installer.</p>
     <ol class="etapes">
       <li>
         <h3>Compilez</h3>
@@ -323,7 +438,7 @@
       </li>
       <li>
         <h3>Déposez</h3>
-        <p>Envoyez le .bin depuis cette page. Il rejoint la file d'attente du serveur avec son empreinte SHA-256.</p>
+        <p>Glissez le .bin dans la fente du banc. Il rejoint la file d'attente du serveur avec son empreinte SHA-256.</p>
       </li>
       <li>
         <h3>La passerelle programme</h3>
@@ -331,22 +446,18 @@
       </li>
       <li>
         <h3>Lisez la sortie</h3>
-        <p>La carte redémarre sur votre programme. Tout ce qu'il écrit avec printf (jusqu'à « FIN » ou 30 s) s'affiche ici en direct, ligne par ligne.</p>
+        <p>La carte redémarre sur votre programme. Tout ce qu'il écrit avec printf (jusqu'à « FIN » ou 30 s) s'affiche sur l'écran, ligne par ligne.</p>
       </li>
     </ol>
   </section>
 
-  <section class="conteneur section" aria-labelledby="titre-banc">
+  <section class="feuille" aria-labelledby="titre-banc">
     <h2 id="titre-banc">Le banc de test</h2>
-    <p class="intro">Une carte réelle, branchée en permanence à une passerelle Wi-Fi. Votre programme s'exécute sur ce matériel, pas sur un simulateur.</p>
+    <p class="chapeau">Une carte réelle, branchée en permanence à une passerelle Wi-Fi. Votre programme s'exécute sur ce matériel, pas sur un simulateur.</p>
     <div class="banc">
       <div class="photos">
         <figure>
-          <img src="img/cartes.jpg" alt="La carte Blue Pill STM32 et la passerelle ESP32" loading="lazy" width="900" height="1200">
-          <figcaption>À gauche, la Blue Pill STM32 qui exécute les programmes ; à droite, la passerelle ESP32.</figcaption>
-        </figure>
-        <figure>
-          <img src="img/montage.jpg" alt="Le montage câblé entre l'ESP32 et la Blue Pill" onerror="this.parentElement.hidden = true">
+          <img src="img/montage.jpg" alt="Le montage câblé entre l'ESP32 et la Blue Pill" loading="lazy" onerror="this.closest('.photos').hidden = true; this.closest('.banc').classList.add('sans-photo')">
           <figcaption>Le montage complet : liaison série, commande de BOOT0 et du reset.</figcaption>
         </figure>
       </div>
@@ -354,16 +465,17 @@
         <table class="fiche">
           <tbody>
             <tr><th scope="row">Carte cible</th><td>Blue Pill, STM32F103 (Cortex-M3)</td></tr>
-            <tr><th scope="row">Passerelle</th><td>ESP32, connectée en Wi-Fi</td></tr>
+            <tr><th scope="row">Passerelle</th><td>ESP32, connectée en Wi-Fi, mise à jour à distance</td></tr>
             <tr><th scope="row">Liaison série du programme</th><td>USART1, broches A9 (TX) et A10 (RX), 115 200 bauds, 8N1</td></tr>
             <tr><th scope="row">Programmation</th><td>Bootloader intégré de ST, sans sonde ST-LINK</td></tr>
             <tr><th scope="row">Vérifications</th><td>Empreinte SHA-256 du fichier, puis relecture complète de la flash</td></tr>
+            <tr><th scope="row">En cas d'échec</th><td>Réinstallation automatique du dernier programme valide</td></tr>
             <tr><th scope="row">Limites</th><td>256 Ko par fichier, 30 secondes d'exécution</td></tr>
           </tbody>
         </table>
 
         <h3>Pour afficher du texte</h3>
-        <p class="aide">Activez USART1 en mode Asynchronous dans STM32CubeMX, puis ajoutez cette fonction dans main.c. Vos printf s'afficheront dans le résultat.</p>
+        <p class="aide">Activez USART1 en mode Asynchronous dans STM32CubeMX, puis ajoutez cette fonction dans main.c. Vos printf s'afficheront sur l'écran du banc.</p>
         <pre>#include &lt;stdio.h&gt;
 
 int __io_putchar(int ch)
@@ -379,18 +491,15 @@ printf("FIN\r\n");</pre>
   </section>
 </main>
 
-<footer class="pied">
-  <div class="conteneur">
-    <span>Projet semestriel, École Nationale d'Ingénieurs de Sousse</span>
-    <a href="https://github.com/OnsJablaoui/stm32-remote-flash">Code source sur GitHub</a>
-  </div>
+<footer class="conteneur pied">
+  <span>Projet semestriel, École Nationale d'Ingénieurs de Sousse</span>
+  <a href="https://github.com/OnsJablaoui/stm32-remote-flash">Code source sur GitHub</a>
 </footer>
 
 <script>
 const API = "/api";
 const LIBELLES = { en_attente: "En attente", en_cours: "En cours", termine: "Terminé", echec: "Échec" };
 const ETATS_CARTE = { en_ligne: "Carte en ligne", occupee: "Carte occupée", hors_ligne: "Carte hors ligne" };
-let minuterie = null;
 const ETAPES = [
   ["telechargement", "Téléchargement"],
   ["effacement", "Effacement"],
@@ -398,13 +507,31 @@ const ETAPES = [
   ["verification", "Vérification"],
   ["execution", "Exécution"],
 ];
+const LEGENDES = {
+  telechargement: "La passerelle télécharge le programme depuis le serveur.",
+  effacement: "La passerelle efface la flash de la carte.",
+  ecriture: "La passerelle écrit le programme dans la flash, bloc par bloc.",
+  verification: "La passerelle relit la flash pour vérifier chaque octet.",
+  execution: "La carte exécute le programme ; sa sortie série remonte jusqu'ici.",
+  restauration: "Échec détecté : la passerelle réinstalle le dernier programme valide.",
+};
+let minuterie = null;
 let boucles = false;
+
+// État partagé avec l'animation du synoptique.
+window.banc = { etat: "hors_ligne", serveur: false, etape: null };
+
+function voyant(id, couleur, clignote) {
+  const el = document.getElementById(id);
+  el.className = "led" + (couleur ? " " + couleur : "") + (clignote ? " clignote" : "");
+}
 
 function afficherConnexion() {
   document.getElementById("application").hidden = true;
   document.getElementById("utilisateur").hidden = true;
   document.getElementById("deconnexion").hidden = true;
   document.getElementById("connexion").hidden = false;
+  document.getElementById("n-navigateur").setAttribute("class", "voyant");
 }
 
 async function api(chemin, options) {
@@ -427,17 +554,41 @@ function heure(iso) {
 async function chargerEtat() {
   try {
     const r = await fetch(`${API}/status`);
-    if (!r.ok) return;
+    if (!r.ok) throw new Error();
     const e = await r.json();
-    document.getElementById("pastille").className = "pastille " + e.etat;
+    window.banc.serveur = true;
+    window.banc.etat = e.etat;
+    if (e.etat !== "occupee") window.banc.etape = null;
     let texte = ETATS_CARTE[e.etat] || e.etat;
     if (e.en_attente) texte += `, ${e.en_attente} en attente`;
     document.getElementById("etat-carte").textContent = texte;
     document.getElementById("pastille").title = e.derniere_activite
       ? "Dernière activité : " + heure(e.derniere_activite) : "Aucune activité enregistrée";
-    document.getElementById("led").setAttribute("class", e.etat);
-    window.activiteCircuit = { en_ligne: 1, occupee: 2.4, hors_ligne: 0.35 }[e.etat] ?? 1;
-  } catch {}
+    const couleur = { en_ligne: "vert", occupee: "ambre" }[e.etat];
+    voyant("pastille-led", couleur, e.etat === "occupee");
+    voyant("v-serveur", "vert");
+    voyant("v-passerelle", e.etat === "hors_ligne" ? null : "vert");
+    voyant("v-carte", e.etat === "occupee" ? "ambre" : null, e.etat === "occupee");
+    document.getElementById("n-serveur").setAttribute("class", "voyant vert");
+    document.getElementById("n-passerelle").setAttribute("class", "voyant" + (e.etat === "hors_ligne" ? "" : " vert"));
+    document.getElementById("led").setAttribute("class", "voyant " + e.etat + (couleur ? " " + couleur : ""));
+  } catch {
+    window.banc.serveur = false;
+    voyant("v-serveur", "rouge");
+    document.getElementById("n-serveur").setAttribute("class", "voyant");
+  }
+  majLegende();
+}
+
+function majLegende() {
+  const b = window.banc;
+  let texte;
+  if (!b.serveur) texte = "Le serveur ne répond pas.";
+  else if (b.etape) texte = LEGENDES[b.etape] || "";
+  else if (b.etat === "occupee") texte = "La carte exécute un programme.";
+  else if (b.etat === "en_ligne") texte = "La passerelle interroge le serveur toutes les 5 secondes : la carte est prête.";
+  else texte = "La passerelle ne répond pas : la carte est hors ligne.";
+  document.getElementById("legende").textContent = texte;
 }
 
 function remplirDetails(t) {
@@ -456,7 +607,7 @@ function remplirDetails(t) {
   document.getElementById("vide").hidden = true;
 }
 
-// Pastilles de progression : faites, en cours, ratée, et restauration si besoin.
+// Rangée de voyants : faits, en cours, ratée, et restauration si besoin.
 function afficherEtapes(t) {
   const ol = document.getElementById("etapes");
   if (t.status === "en_attente") { ol.hidden = true; return; }
@@ -476,7 +627,7 @@ function afficherEtapes(t) {
   if (restauree) {
     const li = document.createElement("li");
     const reussie = (t.error || "").includes("restaure et verifie");
-    if (t.status === "en_cours") { li.className = "actif"; li.textContent = "Restauration de l'ancien programme"; }
+    if (t.status === "en_cours") { li.className = "actif"; li.textContent = "Restauration"; }
     else if (reussie) { li.className = "secours"; li.textContent = "Ancien programme restauré"; }
     else { li.className = "rate"; li.textContent = "Restauration impossible"; }
     items.push(li);
@@ -494,6 +645,8 @@ async function afficherTravail(id) {
     document.getElementById("etat").replaceChildren(badge(t.status));
     remplirDetails(t);
     afficherEtapes(t);
+    window.banc.etape = t.status === "en_cours" ? (t.etape || "telechargement") : null;
+    majLegende();
     const sortie = document.getElementById("sortie");
     const enBas = sortie.scrollHeight - sortie.scrollTop - sortie.clientHeight < 30;
     if (t.status === "echec") sortie.textContent = "Erreur : " + (t.error || "inconnue");
@@ -536,7 +689,7 @@ async function chargerHistorique() {
   } catch {}
 }
 
-// Panneau réservé à l'administrateur : version de la passerelle et mise à jour à distance.
+// Maintenance de la passerelle (administrateur seulement).
 async function chargerPasserelle() {
   try {
     const r = await api("/passerelle");
@@ -549,11 +702,11 @@ async function chargerPasserelle() {
     const etat = document.getElementById("gw-etat");
     etat.hidden = !d;
     if (d && service === d.version) {
-      etat.className = "gw-etat a-jour";
-      etat.textContent = "La passerelle est à jour.";
+      voyant("gw-led", "vert");
+      document.getElementById("gw-texte").textContent = "La passerelle est à jour.";
     } else if (d) {
-      etat.className = "gw-etat attente";
-      etat.textContent = `Mise à jour vers ${d.version} en attente : la passerelle l'installera entre deux travaux.`;
+      voyant("gw-led", "ambre", true);
+      document.getElementById("gw-texte").textContent = `Mise à jour vers ${d.version} en attente : la passerelle l'installera entre deux travaux.`;
     }
   } catch {}
 }
@@ -565,7 +718,8 @@ async function demarrer() {
     setInterval(chargerEtat, 5000);
     setInterval(chargerHistorique, 5000);
   }
-  const r = await fetch(`${API}/me`);
+  let r;
+  try { r = await fetch(`${API}/me`); } catch { afficherConnexion(); return; }
   if (!r.ok) { afficherConnexion(); return; }
   const moi = await r.json();
   const u = document.getElementById("utilisateur");
@@ -574,6 +728,7 @@ async function demarrer() {
   document.getElementById("deconnexion").hidden = false;
   document.getElementById("connexion").hidden = true;
   document.getElementById("application").hidden = false;
+  document.getElementById("n-navigateur").setAttribute("class", "voyant vert");
   chargerHistorique();
   if (moi.admin) {
     document.getElementById("panneau-passerelle").hidden = false;
@@ -586,15 +741,17 @@ document.getElementById("form-connexion").addEventListener("submit", async (e) =
   e.preventDefault();
   const erreur = document.getElementById("erreur-connexion");
   erreur.textContent = "";
-  const r = await fetch(`${API}/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      username: document.getElementById("nom").value,
-      password: document.getElementById("mdp").value,
-    }),
-  });
-  if (!r.ok) { erreur.textContent = "Identifiant ou mot de passe incorrect."; return; }
+  try {
+    const r = await fetch(`${API}/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: document.getElementById("nom").value,
+        password: document.getElementById("mdp").value,
+      }),
+    });
+    if (!r.ok) { erreur.textContent = "Identifiant ou mot de passe incorrect."; return; }
+  } catch { erreur.textContent = "Le serveur ne répond pas."; return; }
   document.getElementById("mdp").value = "";
   demarrer();
 });
@@ -604,12 +761,30 @@ document.getElementById("deconnexion").addEventListener("click", async () => {
   location.reload();
 });
 
+// Fente de chargement : clic ou glisser-déposer.
+const fente = document.getElementById("fente");
+const champFichier = document.getElementById("fichier");
+const TEXTE_FENTE = "Glissez un fichier .bin ici, ou cliquez pour le choisir";
+function majFente() {
+  const f = champFichier.files[0];
+  document.getElementById("nom-fichier").textContent = f ? `${f.name} (${f.size} octets)` : TEXTE_FENTE;
+  fente.classList.toggle("chargee", !!f);
+}
+champFichier.addEventListener("change", majFente);
+fente.addEventListener("dragover", (e) => { e.preventDefault(); fente.classList.add("survol"); });
+fente.addEventListener("dragleave", () => fente.classList.remove("survol"));
+fente.addEventListener("drop", (e) => {
+  e.preventDefault();
+  fente.classList.remove("survol");
+  if (e.dataTransfer.files.length) { champFichier.files = e.dataTransfer.files; majFente(); }
+});
+
 document.getElementById("formulaire").addEventListener("submit", async (e) => {
   e.preventDefault();
   const message = document.getElementById("message");
   const bouton = document.getElementById("bouton");
   message.textContent = "";
-  const fichier = document.getElementById("fichier").files[0];
+  const fichier = champFichier.files[0];
   if (!fichier) { message.textContent = "Choisissez d'abord un fichier .bin."; return; }
   const donnees = new FormData();
   donnees.append("fichier", fichier);
@@ -618,7 +793,8 @@ document.getElementById("formulaire").addEventListener("submit", async (e) => {
     const r = await api("/jobs", { method: "POST", body: donnees });
     const t = await r.json();
     if (!r.ok) { message.textContent = t.detail || "Envoi refusé."; return; }
-    document.getElementById("fichier").value = "";
+    champFichier.value = "";
+    majFente();
     afficherTravail(t.id);
     chargerHistorique();
     chargerEtat();
@@ -658,134 +834,67 @@ document.getElementById("form-passerelle").addEventListener("submit", async (e) 
 demarrer();
 </script>
 <script>
-/* Fond animé : des pistes de circuit imprimé parcourues par des impulsions.
-   Leur nombre et leur vitesse suivent l'état réel de la carte. */
+/* Synoptique animé : des paquets circulent sur les liaisons qui travaillent vraiment.
+   Wi-Fi : la passerelle interroge le serveur toutes les 5 s.
+   Pendant un envoi, la liaison de l'étape en cours s'allume et les paquets s'accélèrent. */
 (() => {
-  const canvas = document.getElementById("fond-circuit");
-  const bandeau = canvas.parentElement;
-  const ctx = canvas.getContext("2d");
-  const calque = document.createElement("canvas");
-  const lctx = calque.getContext("2d");
+  const NS = "http://www.w3.org/2000/svg";
   const reduit = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const PAS = 26;
-  let pistes = [], impulsions = [], larg = 0, haut = 0, dpr = 1, visible = true;
-  window.activiteCircuit = window.activiteCircuit ?? 1;
+  const groupe = document.getElementById("paquets");
+  const chemins = {
+    https: document.getElementById("lien-https"),
+    wifi: document.getElementById("lien-wifi"),
+    uart: document.getElementById("trajet-uart"),
+  };
+  const traits = { https: chemins.https, wifi: chemins.wifi, uart: document.getElementById("lien-uart") };
+  const longueurs = Object.fromEntries(Object.entries(chemins).map(([k, p]) => [k, p.getTotalLength()]));
+  let paquets = [];
+  let dernierSondage = 0, dernierEnvoi = 0, avant = performance.now();
 
-  let graine = 7;
-  const alea = () => (graine = (graine * 16807) % 2147483647) / 2147483647;
-
-  function creerPiste() {
-    let x = Math.round(alea() * larg / PAS) * PAS;
-    let y = Math.round(alea() * haut / PAS) * PAS;
-    const points = [[x, y]];
-    let horizontal = alea() < 0.6;
-    const segments = 2 + Math.floor(alea() * 4);
-    let sens = alea() < 0.5 ? -1 : 1;
-    for (let i = 0; i < segments; i++) {
-      const n = 2 + Math.floor(alea() * 9);
-      if (horizontal) x += sens * n * PAS; else y += sens * n * PAS;
-      points.push([x, y]);
-      const s2 = alea() < 0.5 ? -1 : 1;
-      x += horizontal ? sens * PAS : s2 * PAS;
-      y += horizontal ? s2 * PAS : sens * PAS;
-      points.push([x, y]);
-      horizontal = !horizontal;
-      sens = s2;
-    }
-    const longueurs = [0];
-    for (let i = 1; i < points.length; i++) {
-      longueurs.push(longueurs[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
-    }
-    return { points, longueurs, total: longueurs[longueurs.length - 1] };
+  // Quelle liaison travaille, et dans quel sens (1 = vers la carte, -1 = vers le navigateur).
+  function activite() {
+    const { etat, etape } = window.banc;
+    if (etape === "telechargement") return { lien: "wifi", sens: 1, cadence: 160 };
+    if (["effacement", "ecriture", "verification", "restauration"].includes(etape)) return { lien: "uart", sens: 1, cadence: 140 };
+    if (etape === "execution") return { lien: "uart", sens: -1, cadence: 420 };
+    if (etat === "occupee") return { lien: "uart", sens: -1, cadence: 500 };
+    return null;
   }
 
-  function position(p, d) {
-    d = Math.max(0, Math.min(d, p.total));
-    let i = 1;
-    while (i < p.longueurs.length - 1 && p.longueurs[i] < d) i++;
-    const [x0, y0] = p.points[i - 1], [x1, y1] = p.points[i];
-    const seg = p.longueurs[i] - p.longueurs[i - 1] || 1;
-    const t = (d - p.longueurs[i - 1]) / seg;
-    return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
+  function lancer(lien, sens) {
+    const c = document.createElementNS(NS, "circle");
+    c.setAttribute("r", "4.5");
+    c.setAttribute("class", "paquet");
+    groupe.appendChild(c);
+    paquets.push({ lien, sens, d: 0, el: c });
   }
 
-  function dessinerPistes() {
-    calque.width = larg * dpr; calque.height = haut * dpr;
-    lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    lctx.lineCap = "round"; lctx.lineJoin = "round";
-    for (const p of pistes) {
-      lctx.strokeStyle = "rgba(201, 162, 74, 0.16)";
-      lctx.lineWidth = 2;
-      lctx.beginPath();
-      p.points.forEach(([x, y], i) => i ? lctx.lineTo(x, y) : lctx.moveTo(x, y));
-      lctx.stroke();
-      for (const [x, y] of [p.points[0], p.points[p.points.length - 1]]) {
-        lctx.fillStyle = "rgba(201, 162, 74, 0.28)";
-        lctx.beginPath(); lctx.arc(x, y, 3.5, 0, Math.PI * 2); lctx.fill();
-        lctx.fillStyle = "#0E2A63";
-        lctx.beginPath(); lctx.arc(x, y, 1.5, 0, Math.PI * 2); lctx.fill();
-      }
-    }
-  }
-
-  function nouvelleImpulsion() {
-    const p = pistes[Math.floor(Math.random() * pistes.length)];
-    return { p, d: -20, vitesse: 70 + Math.random() * 90, longueur: 28 + Math.random() * 36 };
-  }
-
-  function redimensionner() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    larg = bandeau.clientWidth; haut = bandeau.clientHeight;
-    canvas.width = larg * dpr; canvas.height = haut * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    graine = 7;
-    const nombre = Math.round(larg * haut / 11000);
-    pistes = Array.from({ length: nombre }, creerPiste);
-    dessinerPistes();
-    impulsions = [];
-    if (reduit) ctx.drawImage(calque, 0, 0, larg, haut);
-  }
-
-  let avant = performance.now();
   function image(t) {
     const dt = Math.min((t - avant) / 1000, 0.05);
     avant = t;
-    if (visible && !document.hidden) {
-      const a = window.activiteCircuit;
-      const cible = Math.round(pistes.length * 0.35 * a);
-      while (impulsions.length < cible) impulsions.push(nouvelleImpulsion());
-      ctx.clearRect(0, 0, larg, haut);
-      ctx.drawImage(calque, 0, 0, larg, haut);
-      ctx.lineCap = "round";
-      impulsions = impulsions.filter(im => {
-        im.d += im.vitesse * (0.6 + 0.4 * a) * dt;
-        if (im.d - im.longueur > im.p.total) return impulsions.length <= cible ? (Object.assign(im, nouvelleImpulsion()), true) : false;
-        const pas = 6;
-        for (let k = 0; k < im.longueur; k += pas) {
-          const [x0, y0] = position(im.p, im.d - k);
-          const [x1, y1] = position(im.p, im.d - k - pas);
-          const alpha = (1 - k / im.longueur) * 0.9;
-          ctx.strokeStyle = `rgba(242, 210, 122, ${alpha})`;
-          ctx.lineWidth = 2.6;
-          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-        }
-        const [hx, hy] = position(im.p, im.d);
-        const halo = ctx.createRadialGradient(hx, hy, 0, hx, hy, 10);
-        halo.addColorStop(0, "rgba(255, 230, 160, 0.85)");
-        halo.addColorStop(1, "rgba(255, 230, 160, 0)");
-        ctx.fillStyle = halo;
-        ctx.beginPath(); ctx.arc(hx, hy, 10, 0, Math.PI * 2); ctx.fill();
+    const a = activite();
+    for (const [k, trait] of Object.entries(traits)) trait.classList.toggle("active", !!a && a.lien === k);
+
+    if (!reduit && !document.hidden) {
+      if (window.banc.etat !== "hors_ligne" && t - dernierSondage > 5000) {
+        dernierSondage = t;
+        lancer("wifi", -1);                       // demande de la passerelle…
+        setTimeout(() => lancer("wifi", 1), 700); // … et réponse du serveur
+      }
+      if (a && t - dernierEnvoi > a.cadence) { dernierEnvoi = t; lancer(a.lien, a.sens); }
+      paquets = paquets.filter(p => {
+        p.d += 170 * dt;
+        const L = longueurs[p.lien];
+        if (p.d > L) { p.el.remove(); return false; }
+        const pt = chemins[p.lien].getPointAtLength(p.sens === 1 ? p.d : L - p.d);
+        p.el.setAttribute("cx", pt.x);
+        p.el.setAttribute("cy", pt.y);
         return true;
       });
     }
     requestAnimationFrame(image);
   }
-
-  redimensionner();
-  let attente;
-  window.addEventListener("resize", () => { clearTimeout(attente); attente = setTimeout(redimensionner, 150); });
-  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(bandeau);
-  if (!reduit) requestAnimationFrame(image);
+  requestAnimationFrame(image);
 })();
 </script>
 </body>
