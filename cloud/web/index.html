@@ -84,10 +84,31 @@
   .termine { background: #D8F5E5; color: #10693E; }
   .echec { background: #FBE1E1; color: #9C2525; }
 
+  .panneau + .panneau { margin-top: 1.5rem; }
+  .depot input[type=text] { font: inherit; font-size: .92rem; width: 9rem; padding: .5rem .6rem; border: 1px solid var(--ligne); border-radius: 4px; }
+  .depot label { font-size: .9rem; color: var(--gris); display: flex; align-items: center; gap: .5rem; }
+  .gw-etat { font-size: .92rem; margin: 0 0 1rem; padding: .55rem .8rem; border-radius: 4px; border-left: 4px solid var(--ligne); background: var(--fond); }
+  .gw-etat.a-jour { border-left-color: var(--vert); }
+  .gw-etat.attente { border-left-color: var(--ambre); }
   .details { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0 0 1rem; font-size: .92rem; }
   .details dt { color: var(--gris); }
   .details dd { margin: 0; }
   .vide { color: var(--gris); margin: 0 0 1rem; }
+  .progression { list-style: none; display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 .8rem; padding: 0; counter-reset: prog; }
+  .progression li { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--gris); padding: .3rem .65rem .3rem .4rem; border: 1px solid var(--ligne); border-radius: 999px; background: #fff; }
+  .progression li::before { counter-increment: prog; content: counter(prog); display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--fond); font-family: var(--code); font-size: .72rem; }
+  .progression li.fait { color: var(--encre); border-color: var(--or); }
+  .progression li.fait::before { content: "✓"; background: var(--or); color: var(--masque-fonce); }
+  .progression li.actif { color: var(--masque); border-color: var(--masque); font-weight: 600; }
+  .progression li.actif::before { background: var(--masque); color: #fff; animation: battement 1s ease-in-out infinite; }
+  .progression li.rate { color: var(--rouge); border-color: var(--rouge); }
+  .progression li.rate::before { content: "✕"; background: var(--rouge); color: #fff; }
+  .progression li.secours { color: #7A5800; border-color: var(--ambre); background: #FFF7E0; }
+  .progression li.secours::before { content: "↺"; background: var(--ambre); color: #fff; }
+  @keyframes battement { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .progression li.actif::before { animation: none; } }
+  .curseur { display: inline-block; width: .55em; height: 1em; vertical-align: text-bottom; background: var(--or); animation: battement 1s steps(1) infinite; }
+  @media (prefers-reduced-motion: reduce) { .curseur { animation: none; } }
   .terminal { background: var(--masque-fonce); color: #DDE6F7; font-family: var(--code); font-size: .88rem; line-height: 1.6; border-radius: 6px; padding: 1rem 1.1rem; min-height: 9rem; max-height: 22rem; overflow: auto; white-space: pre-wrap; margin: 0; border-left: 4px solid var(--or); }
 
   table { width: 100%; border-collapse: collapse; font-size: .9rem; }
@@ -254,10 +275,12 @@
           <h2>Résultat <span id="etat"></span></h2>
           <p id="vide" class="vide">Envoyez un programme, ou choisissez une ligne de l'historique.</p>
           <dl id="details" class="details" hidden></dl>
+          <ol id="etapes" class="progression" aria-label="Progression" hidden></ol>
           <pre id="sortie" class="terminal" aria-live="polite"></pre>
         </div>
       </div>
 
+      <div>
       <div class="panneau">
         <h2>Historique</h2>
         <div class="table-defile">
@@ -267,6 +290,25 @@
           </table>
         </div>
         <p id="historique-vide" class="historique-vide" hidden>Aucun envoi pour l'instant.</p>
+      </div>
+
+      <div id="panneau-passerelle" class="panneau" hidden>
+        <h2>Passerelle ESP32</h2>
+        <dl class="details">
+          <dt>En service</dt><dd id="gw-service">—</dd>
+          <dt>Dernière déposée</dt><dd id="gw-derniere">aucune</dd>
+        </dl>
+        <p id="gw-etat" class="gw-etat" hidden></p>
+        <form id="form-passerelle">
+          <div class="depot">
+            <input type="file" id="gw-fichier" accept=".bin" aria-label="Programme .bin de la passerelle">
+            <label>Version <input type="text" id="gw-version" placeholder="1.1" maxlength="32" required></label>
+            <button type="submit" id="gw-bouton" class="bouton">Mettre à jour la passerelle</button>
+          </div>
+        </form>
+        <p id="gw-message" class="erreur" role="alert"></p>
+        <p class="aide">Dans Arduino IDE : Croquis → Exporter les binaires compilés, puis choisir esp32_gateway.ino.bin. La version doit être celle écrite dans VERSION_PASSERELLE. La passerelle installe la mise à jour entre deux travaux, en moins d'une minute.</p>
+      </div>
       </div>
     </div>
   </section>
@@ -289,7 +331,7 @@
       </li>
       <li>
         <h3>Lisez la sortie</h3>
-        <p>La carte redémarre sur votre programme. Tout ce qu'il écrit avec printf s'affiche ici, en direct.</p>
+        <p>La carte redémarre sur votre programme. Tout ce qu'il écrit avec printf (jusqu'à « FIN » ou 30 s) s'affiche ici en direct, ligne par ligne.</p>
       </li>
     </ol>
   </section>
@@ -349,6 +391,13 @@ const API = "/api";
 const LIBELLES = { en_attente: "En attente", en_cours: "En cours", termine: "Terminé", echec: "Échec" };
 const ETATS_CARTE = { en_ligne: "Carte en ligne", occupee: "Carte occupée", hors_ligne: "Carte hors ligne" };
 let minuterie = null;
+const ETAPES = [
+  ["telechargement", "Téléchargement"],
+  ["effacement", "Effacement"],
+  ["ecriture", "Écriture"],
+  ["verification", "Vérification"],
+  ["execution", "Exécution"],
+];
 let boucles = false;
 
 function afficherConnexion() {
@@ -407,6 +456,35 @@ function remplirDetails(t) {
   document.getElementById("vide").hidden = true;
 }
 
+// Pastilles de progression : faites, en cours, ratée, et restauration si besoin.
+function afficherEtapes(t) {
+  const ol = document.getElementById("etapes");
+  if (t.status === "en_attente") { ol.hidden = true; return; }
+  const restauree = t.etape === "restauration";
+  let rang = ETAPES.findIndex(([cle]) => cle === t.etape);
+  if (restauree) rang = 2;                    // la panne a eu lieu pendant l'écriture
+  if (t.status === "termine") rang = ETAPES.length;
+  if (rang < 0) rang = 0;
+  const items = ETAPES.map(([cle, nom], i) => {
+    const li = document.createElement("li");
+    li.textContent = nom;
+    if (i < rang) li.className = "fait";
+    else if (i === rang) li.className = t.status === "echec" ? "rate" : "actif";
+    if (i === rang) li.setAttribute("aria-current", "step");
+    return li;
+  });
+  if (restauree) {
+    const li = document.createElement("li");
+    const reussie = (t.error || "").includes("restaure et verifie");
+    if (t.status === "en_cours") { li.className = "actif"; li.textContent = "Restauration de l'ancien programme"; }
+    else if (reussie) { li.className = "secours"; li.textContent = "Ancien programme restauré"; }
+    else { li.className = "rate"; li.textContent = "Restauration impossible"; }
+    items.push(li);
+  }
+  ol.replaceChildren(...items);
+  ol.hidden = false;
+}
+
 async function afficherTravail(id) {
   clearTimeout(minuterie);
   try {
@@ -415,13 +493,21 @@ async function afficherTravail(id) {
     const t = await r.json();
     document.getElementById("etat").replaceChildren(badge(t.status));
     remplirDetails(t);
+    afficherEtapes(t);
     const sortie = document.getElementById("sortie");
+    const enBas = sortie.scrollHeight - sortie.scrollTop - sortie.clientHeight < 30;
     if (t.status === "echec") sortie.textContent = "Erreur : " + (t.error || "inconnue");
     else if (t.status === "termine") sortie.textContent = t.output || "Le programme n'a rien écrit sur la liaison série.";
     else if (t.status === "en_attente") sortie.textContent = "En attente de la carte…";
-    else sortie.textContent = "Programmation et exécution en cours…";
+    else if (t.etape === "execution") {
+      // Sortie en direct : les lignes arrivent au fil de l'exécution.
+      const curseur = document.createElement("span");
+      curseur.className = "curseur";
+      sortie.replaceChildren(document.createTextNode(t.output || ""), curseur);
+    } else sortie.textContent = "Programmation de la carte…";
+    if (enBas) sortie.scrollTop = sortie.scrollHeight;
     if (t.status === "en_attente" || t.status === "en_cours") {
-      minuterie = setTimeout(() => afficherTravail(id), 2000);
+      minuterie = setTimeout(() => afficherTravail(id), t.status === "en_cours" ? 1000 : 2000);
     }
   } catch {}
 }
@@ -450,6 +536,28 @@ async function chargerHistorique() {
   } catch {}
 }
 
+// Panneau réservé à l'administrateur : version de la passerelle et mise à jour à distance.
+async function chargerPasserelle() {
+  try {
+    const r = await api("/passerelle");
+    if (!r.ok) return;
+    const g = await r.json();
+    const service = g.version_en_service;
+    document.getElementById("gw-service").textContent = service || "inconnue (ancienne version)";
+    const d = g.derniere;
+    document.getElementById("gw-derniere").textContent = d ? `${d.version}, ${Math.round(d.size / 1024)} Ko, le ${heure(d.created_at)}` : "aucune";
+    const etat = document.getElementById("gw-etat");
+    etat.hidden = !d;
+    if (d && service === d.version) {
+      etat.className = "gw-etat a-jour";
+      etat.textContent = "La passerelle est à jour.";
+    } else if (d) {
+      etat.className = "gw-etat attente";
+      etat.textContent = `Mise à jour vers ${d.version} en attente : la passerelle l'installera entre deux travaux.`;
+    }
+  } catch {}
+}
+
 async function demarrer() {
   chargerEtat();
   if (!boucles) {
@@ -467,6 +575,11 @@ async function demarrer() {
   document.getElementById("connexion").hidden = true;
   document.getElementById("application").hidden = false;
   chargerHistorique();
+  if (moi.admin) {
+    document.getElementById("panneau-passerelle").hidden = false;
+    chargerPasserelle();
+    setInterval(chargerPasserelle, 10000);
+  }
 }
 
 document.getElementById("form-connexion").addEventListener("submit", async (e) => {
@@ -509,6 +622,32 @@ document.getElementById("formulaire").addEventListener("submit", async (e) => {
     afficherTravail(t.id);
     chargerHistorique();
     chargerEtat();
+  } catch {
+    message.textContent = "Envoi impossible : le serveur ne répond pas.";
+  } finally {
+    bouton.disabled = false;
+  }
+});
+
+document.getElementById("form-passerelle").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const message = document.getElementById("gw-message");
+  const bouton = document.getElementById("gw-bouton");
+  message.textContent = "";
+  const fichier = document.getElementById("gw-fichier").files[0];
+  const version = document.getElementById("gw-version").value.trim();
+  if (!fichier) { message.textContent = "Choisissez d'abord le fichier .bin de la passerelle."; return; }
+  const donnees = new FormData();
+  donnees.append("version", version);
+  donnees.append("fichier", fichier);
+  bouton.disabled = true;
+  try {
+    const r = await api("/passerelle", { method: "POST", body: donnees });
+    const t = await r.json();
+    if (!r.ok) { message.textContent = t.detail || "Envoi refusé."; return; }
+    document.getElementById("gw-fichier").value = "";
+    document.getElementById("gw-version").value = "";
+    chargerPasserelle();
   } catch {
     message.textContent = "Envoi impossible : le serveur ne répond pas.";
   } finally {

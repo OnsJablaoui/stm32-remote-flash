@@ -6,20 +6,25 @@ import secrets
 import sqlite3
 import uuid
 
-from fastapi import Cookie, Depends, FastAPI, File, Header, HTTPException, Response, UploadFile
+from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 DATA_DIR = "/data"
 DB_PATH = os.path.join(DATA_DIR, "plateforme.db")
 FW_DIR = os.path.join(DATA_DIR, "firmware")
+GW_DIR = os.path.join(DATA_DIR, "passerelle")   # firmwares de l'ESP32 lui-meme
 AGENT_KEY = os.environ.get("AGENT_KEY", "")
 MAX_SIZE = 256 * 1024
+MAX_SORTIE = 20000
+MAX_GW_SIZE = 1536 * 1024                        # partition d'application de l'ESP32 : 1,25 Mo par defaut
+ETAPES = {"telechargement", "effacement", "ecriture", "verification", "execution", "restauration"}
 DELAI_TRAVAIL = datetime.timedelta(minutes=3)     # au-dela, un travail en cours est abandonne
 DELAI_PRESENCE = datetime.timedelta(seconds=20)   # au-dela, la carte est hors ligne
 DUREE_SESSION = datetime.timedelta(hours=12)
 
 os.makedirs(FW_DIR, exist_ok=True)
+os.makedirs(GW_DIR, exist_ok=True)
 
 
 def db():
@@ -49,10 +54,25 @@ with db() as con:
     colonnes = [r["name"] for r in con.execute("PRAGMA table_info(jobs)")]
     if "user_id" not in colonnes:
         con.execute("ALTER TABLE jobs ADD COLUMN user_id INTEGER")
+    if "etape" not in colonnes:
+        con.execute("ALTER TABLE jobs ADD COLUMN etape TEXT")
     con.execute(
         """CREATE TABLE IF NOT EXISTS agent (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             last_seen TEXT
+        )"""
+    )
+    colonnes_agent = [r["name"] for r in con.execute("PRAGMA table_info(agent)")]
+    if "version" not in colonnes_agent:
+        con.execute("ALTER TABLE agent ADD COLUMN version TEXT")
+    con.execute(
+        """CREATE TABLE IF NOT EXISTS passerelle (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            version TEXT NOT NULL,
+            size INTEGER NOT NULL,
+            sha256 TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            user_id INTEGER
         )"""
     )
     con.execute(
@@ -102,11 +122,12 @@ def expirer(con):
     )
 
 
-def signaler_presence(con):
+def signaler_presence(con, version=None):
     con.execute(
-        "INSERT INTO agent (id, last_seen) VALUES (1, ?) "
-        "ON CONFLICT(id) DO UPDATE SET last_seen = excluded.last_seen",
-        (now(),),
+        "INSERT INTO agent (id, last_seen, version) VALUES (1, ?, ?) "
+        "ON CONFLICT(id) DO UPDATE SET last_seen = excluded.last_seen, "
+        "version = COALESCE(excluded.version, agent.version)",
+        (now(), version),
     )
 
 
@@ -260,10 +281,10 @@ def etat_carte():
 # ---------- Cote passerelle ESP32 ----------
 
 @app.get("/api/agent/next", dependencies=[Depends(verifier_agent)])
-def prochain():
+def prochain(x_agent_version: str | None = Header(default=None)):
     with db() as con:
         expirer(con)
-        signaler_presence(con)
+        signaler_presence(con, (x_agent_version or "")[:32] or None)
         row = con.execute(
             "SELECT id, size, sha256 FROM jobs WHERE status = 'en_attente' "
             "ORDER BY created_at LIMIT 1"
@@ -271,7 +292,8 @@ def prochain():
         if row is None:
             return Response(status_code=204)
         con.execute(
-            "UPDATE jobs SET status = 'en_cours', started_at = ? WHERE id = ?",
+            "UPDATE jobs SET status = 'en_cours', started_at = ?, output = '', etape = NULL "
+            "WHERE id = ?",
             (now(), row["id"]),
         )
     return dict(row)
@@ -284,6 +306,30 @@ def telecharger(job_id: str):
     if not os.path.isfile(chemin):
         raise HTTPException(404, "Fichier introuvable")
     return FileResponse(chemin, media_type="application/octet-stream")
+
+
+class Direct(BaseModel):
+    etape: str | None = None
+    texte: str = ""
+
+
+@app.post("/api/agent/jobs/{job_id}/direct", dependencies=[Depends(verifier_agent)])
+def direct(job_id: str, d: Direct):
+    """Suivi en direct : l'ESP32 envoie l'etape en cours et les nouvelles lignes de sortie."""
+    verifier_id(job_id)
+    if d.etape is not None and d.etape not in ETAPES:
+        raise HTTPException(400, "Etape inconnue")
+    with db() as con:
+        signaler_presence(con)
+        cur = con.execute(
+            "UPDATE jobs SET etape = COALESCE(?, etape), "
+            "output = substr(COALESCE(output, '') || ?, 1, ?) "
+            "WHERE id = ? AND status = 'en_cours'",
+            (d.etape, d.texte, MAX_SORTIE, job_id),
+        )
+    if cur.rowcount == 0:
+        raise HTTPException(409, "Ce travail n'est pas en cours")
+    return {"status": "ok"}
 
 
 class Resultat(BaseModel):
@@ -303,8 +349,80 @@ def resultat(job_id: str, r: Resultat):
             "UPDATE jobs SET status = ?, finished_at = ?, chip_id = ?, output = ?, "
             "end_reason = ?, error = ? WHERE id = ? AND status = 'en_cours'",
             ("termine" if r.succes else "echec", now(), r.chip_id,
-             r.output[:20000], r.end_reason, r.error, job_id),
+             r.output[:MAX_SORTIE], r.end_reason, r.error, job_id),
         )
     if cur.rowcount == 0:
         raise HTTPException(409, "Ce travail n'est pas en cours")
     return {"status": "ok"}
+
+
+# ---------- Mise a jour a distance de la passerelle (OTA de l'ESP32) ----------
+
+def derniere_version(con):
+    return con.execute(
+        "SELECT id, version, size, sha256, created_at FROM passerelle ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+
+
+def administrateur(u: dict = Depends(utilisateur)):
+    if not u["admin"]:
+        raise HTTPException(403, "Reserve a l'administrateur")
+    return u
+
+
+@app.get("/api/passerelle")
+def etat_passerelle(u: dict = Depends(administrateur)):
+    with db() as con:
+        agent = con.execute("SELECT version FROM agent WHERE id = 1").fetchone()
+        derniere = derniere_version(con)
+    return {
+        "version_en_service": agent["version"] if agent else None,
+        "derniere": dict(derniere) if derniere else None,
+    }
+
+
+@app.post("/api/passerelle", status_code=201)
+async def deposer_passerelle(
+    version: str = Form(...),
+    fichier: UploadFile = File(...),
+    u: dict = Depends(administrateur),
+):
+    version = version.strip()
+    if not version or len(version) > 32 or not all(c.isalnum() or c in ".-_" for c in version):
+        raise HTTPException(400, "Version invalide (lettres, chiffres, . - _)")
+    if not fichier.filename.lower().endswith(".bin"):
+        raise HTTPException(400, "Seuls les fichiers .bin sont acceptes")
+    data = await fichier.read(MAX_GW_SIZE + 1)
+    if len(data) == 0 or len(data) > MAX_GW_SIZE:
+        raise HTTPException(400, "Taille invalide (1,5 Mo maximum)")
+    if data[0] != 0xE9:
+        raise HTTPException(400, "Ce fichier n'est pas un programme ESP32 (octet magique 0xE9 absent)")
+    with db() as con:
+        cur = con.execute(
+            "INSERT INTO passerelle (version, size, sha256, created_at, user_id) VALUES (?, ?, ?, ?, ?)",
+            (version, len(data), hashlib.sha256(data).hexdigest(), now(), u["id"]),
+        )
+        gw_id = cur.lastrowid
+    with open(os.path.join(GW_DIR, f"{gw_id}.bin"), "wb") as f:
+        f.write(data)
+    return {"version": version, "size": len(data)}
+
+
+@app.get("/api/agent/passerelle", dependencies=[Depends(verifier_agent)])
+def version_voulue():
+    """La passerelle demande quelle version elle doit faire tourner."""
+    with db() as con:
+        row = derniere_version(con)
+    if row is None:
+        return Response(status_code=204)
+    return {"version": row["version"], "size": row["size"], "sha256": row["sha256"]}
+
+
+@app.get("/api/agent/passerelle/firmware", dependencies=[Depends(verifier_agent)])
+def firmware_passerelle():
+    with db() as con:
+        row = derniere_version(con)
+    chemin = os.path.join(GW_DIR, f"{row['id']}.bin") if row else ""
+    if not row or not os.path.isfile(chemin):
+        raise HTTPException(404, "Aucun firmware de passerelle")
+    return FileResponse(chemin, media_type="application/octet-stream")
