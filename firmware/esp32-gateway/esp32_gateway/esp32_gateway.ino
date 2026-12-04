@@ -9,7 +9,7 @@
 #include "secrets.h"
 
 // Version de ce programme. À augmenter avant chaque mise à jour à distance.
-#define VERSION_PASSERELLE "1.0"
+#define VERSION_PASSERELLE "1.1"
 
 #define STM_RX        16          // RX2 <- A9
 #define STM_TX        17          // TX2 -> A10
